@@ -12,12 +12,13 @@ const rows = computed(() => data.value?.items ?? [])
 const publishedCount = computed(() => rows.value.filter(r => r.status === 'published').length)
 
 const columns = [
+  // 휴대폰에서는 사진·이름·공개·편집만 보이게 (나머지는 sm 이상)
   { accessorKey: 'image', header: '사진' },
-  { accessorKey: 'title', header: '프리셋' },
-  { accessorKey: 'category', header: '카테고리' },
+  { accessorKey: 'title', header: '프리셋', meta: { class: { td: 'whitespace-normal min-w-32' } } },
+  { accessorKey: 'category', header: '카테고리', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
   { accessorKey: 'status', header: '앱 공개' },
-  { accessorKey: 'sort_order', header: '정렬' },
-  { accessorKey: 'updated', header: '최근 수정' },
+  { accessorKey: 'sort_order', header: '정렬', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
+  { accessorKey: 'updated', header: '최근 수정', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
   { accessorKey: 'actions', header: '' }
 ]
 
@@ -47,7 +48,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
 </script>
 
 <template>
-  <UContainer class="py-8">
+  <UContainer class="py-4 sm:py-8">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold">
