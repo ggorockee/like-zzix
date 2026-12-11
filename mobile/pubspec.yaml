@@ -55,6 +55,7 @@ dependencies:
   google_mlkit_face_detection: ^1.0.3
   google_mlkit_commons: ^1.0.3
   app_settings: ^9.0.1
+  firebase_analytics: ^13.1.0
 dependency_overrides:
   # 저장 해상도·발열 수정 사본 (third_party/README.md)
   camera_android_camerax:
