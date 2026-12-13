@@ -40,6 +40,10 @@ abstract final class AppTheme {
   static const whiteFaint = Color(0x3DFFFFFF); // 24%
 
   // 예외: 외부 로그인 버튼은 각 회사 디자인 가이드 색을 따른다 (MY 화면에서만 사용)
+  /// 흰 카드(업데이트 안내) 위 보조 글자·점
+  static const inkMuted = Color(0x8A14121A); // 54%
+  static const inkFaint = Color(0x1F14121A); // 12%
+
   static const kakaoYellow = Color(0xFFFEE500);
   static const kakaoLabel = Color(0xD9000000); // 검정 85%
 

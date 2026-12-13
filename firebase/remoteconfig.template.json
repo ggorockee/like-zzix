@@ -84,6 +84,20 @@
           },
           "valueType": "STRING",
           "description": "업데이트 팝업 본문 (비우면 기본 문구)"
+        },
+        "release_note": {
+          "defaultValue": {
+            "value": "{\"version\":\"1.1.0\",\"pages\":[{\"title\":\"앞뒤로 못 움직여도 OK\",\"body\":\"좁은 곳이라 거리를 맞추기 어렵다면 안내 아래 '지금 크기로'를 눌러 보세요. 지금 보이는 크기를 목표로 맞춰 드려요.\",\"icon\":\"camera\"},{\"title\":\"걸음 대신 줌으로\",\"body\":\"줌으로 맞출 수 있을 때는 '2배로'처럼 버튼이 나와요. 한 번 누르면 알맞게 확대돼요.\",\"icon\":\"zoom\"},{\"title\":\"로그인하고 내 정보 보기\",\"body\":\"오른쪽 아래 MY에서 Google·Apple·카카오·이메일로 로그인할 수 있어요.\",\"icon\":\"account\"}]}"
+          },
+          "valueType": "JSON",
+          "description": "업데이트 안내 카드 내용 (1.1.0+, 형식: infra 2.2 업데이트 안내 카드 표준). version이 설치 버전이면 '새로워진 점', latest면 '새 버전' 카드에 사용"
+        },
+        "release_note_enabled": {
+          "defaultValue": {
+            "value": "true"
+          },
+          "valueType": "BOOLEAN",
+          "description": "업데이트 후 '새로워진 점' 카드 표시 (1.1.0+)"
         }
       }
     }

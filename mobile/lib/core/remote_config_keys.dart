@@ -24,6 +24,12 @@ abstract final class RemoteConfigKeys {
   /// 업데이트 팝업 본문 (비우면 기본 문구)
   static const updateMessage = 'update_message';
 
+  /// 업데이트 안내 카드 내용 (JSON, ReleaseNote 형식). 비우면 앱에 든 안내·기본 문구
+  static const releaseNote = 'release_note';
+
+  /// 업데이트 후 "새로워진 점"을 띄울지
+  static const releaseNoteEnabled = 'release_note_enabled';
+
   static const defaultInterstitialAdInterval = 3;
 
   static const Map<String, Object> defaults = {
@@ -38,5 +44,7 @@ abstract final class RemoteConfigKeys {
     androidStoreUrl: '',
     iosStoreUrl: '',
     updateMessage: '',
+    releaseNote: '',
+    releaseNoteEnabled: true,
   };
 }
