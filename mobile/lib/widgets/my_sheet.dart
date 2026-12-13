@@ -393,10 +393,6 @@ class _MySheetState extends ConsumerState<MySheet> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (me.isStaff) ...[
-                      const SizedBox(width: 8),
-                      const _Tag('스태프', color: AppTheme.amber),
-                    ],
                   ],
                 ),
                 Text(
@@ -409,11 +405,6 @@ class _MySheetState extends ConsumerState<MySheet> {
         ],
       ),
       const SizedBox(height: 16),
-      if (me.adFree)
-        _Banner(me.adFreeLabel, color: AppTheme.mint)
-      else
-        const _Banner('광고가 보이는 일반 회원이에요.', color: AppTheme.whiteFaint),
-      const SizedBox(height: 8),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.link, color: AppTheme.whiteMuted),
@@ -551,24 +542,5 @@ class _Banner extends StatelessWidget {
       border: Border.all(color: color.withValues(alpha: 0.5)),
     ),
     child: Text(text),
-  );
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text, {required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      text,
-      style: const TextStyle(fontSize: 12, color: AppTheme.ink),
-    ),
   );
 }

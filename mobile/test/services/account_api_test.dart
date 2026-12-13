@@ -27,7 +27,7 @@ void main() {
     expect(me.methods, [LoginMethod.google, LoginMethod.email]);
     expect(me.isStaff, isTrue);
     expect(me.title, 'a');
-    expect(me.adFreeLabel, contains('스태프'));
+    expect(me.adFree, isTrue);
   });
 
   test('API: 토큰·헤더를 보내고 서버 오류 문구를 그대로 전달', () async {
