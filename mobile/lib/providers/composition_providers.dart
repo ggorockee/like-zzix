@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/composition_fit.dart';
+import '../models/preset.dart';
 import '../models/subject.dart';
 import 'preset_providers.dart';
 
@@ -222,3 +224,27 @@ final ghostVisibleProvider = Provider<bool>((ref) {
   return ref.watch(ghostFlashProvider) ||
       !ref.watch(compositionProvider.select((s) => s?.hasPerson ?? false));
 });
+
+/// "지금 크기로": 구도의 목표 크기 배율 (1이면 구도 그대로).
+/// 앞뒤로 움직일 수 없는 곳에서 지금 보이는 크기를 목표로 삼는다. 구도·반전을 바꾸면 1로 돌아간다.
+final sizeScaleProvider = NotifierProvider<SizeScaleNotifier, double>(
+  SizeScaleNotifier.new,
+);
+
+class SizeScaleNotifier extends Notifier<double> {
+  @override
+  double build() {
+    ref.watch(activePresetProvider);
+    return 1;
+  }
+
+  /// 지금 판정의 크기 비율을 목표에 반영한다. 사람이 다 잡히지 않았으면 그대로.
+  void matchCurrent(Preset preset, Size finder) {
+    final s = ref.read(compositionProvider)?.fit.meanScale;
+    if (s == null) return;
+    final base = Target.of(preset, finder);
+    state = Target.clampScale(base, state * s, finder);
+  }
+
+  void reset() => state = 1;
+}

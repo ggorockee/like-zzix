@@ -429,7 +429,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         _finderSize.isEmpty) {
       return;
     }
-    final targets = Target.of(preset, _finderSize);
+    final targets = Target.of(
+      preset,
+      _finderSize,
+      sizeScale: ref.read(sizeScaleProvider),
+    );
     final transform = PreviewTransform(
       screen: _finderSize,
       // previewSize는 센서 기준(가로)이므로 세로 화면 비율은 높이/너비
@@ -688,7 +692,23 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                     if (preset != null) _GuidePanelLayer(preset: preset),
                   ],
                   const Spacer(),
-                  _CoachLayer(preset: preset, shooting: _shooting),
+                  _CoachLayer(
+                    preset: preset,
+                    shooting: _shooting,
+                    locked: locked,
+                    zoom: _zoom,
+                    zoomRange: _zoomRange,
+                    onZoom: (z) {
+                      _record(AppEvent.zoomHintUsed);
+                      _setZoom(z);
+                    },
+                    onMatchSize: (preset) {
+                      ref
+                          .read(sizeScaleProvider.notifier)
+                          .matchCurrent(preset, _finderSize);
+                      _record(AppEvent.sizeMatched, preset: preset.id);
+                    },
+                  ),
                   const SizedBox(height: 12),
                   if (hasPreview)
                     ZoomSelector(
@@ -866,15 +886,6 @@ class _SettingsBar extends ConsumerWidget {
             ),
           ),
           IconButton(
-            tooltip: 'MY',
-            onPressed: () => showMySheet(context),
-            icon: Icon(
-              ref.watch(accountProvider).signedIn
-                  ? Icons.account_circle
-                  : Icons.account_circle_outlined,
-            ),
-          ),
-          IconButton(
             tooltip: '앱 정보',
             onPressed: () => showAboutSheet(context),
             icon: const Icon(Icons.info_outline),
@@ -998,10 +1009,23 @@ class _AngleIndicatorLayer extends ConsumerWidget {
 
 /// 하단 코칭 문구. 센서·포즈 주기로 갱신되므로 분리.
 class _CoachLayer extends ConsumerWidget {
-  const _CoachLayer({required this.preset, required this.shooting});
+  const _CoachLayer({
+    required this.preset,
+    required this.shooting,
+    required this.locked,
+    required this.zoom,
+    required this.zoomRange,
+    required this.onZoom,
+    required this.onMatchSize,
+  });
 
   final Preset? preset;
   final bool shooting;
+  final bool locked;
+  final double zoom;
+  final ZoomRange zoomRange;
+  final ValueChanged<double> onZoom;
+  final ValueChanged<Preset> onMatchSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1010,15 +1034,115 @@ class _CoachLayer extends ConsumerWidget {
     final state = preset == null ? null : ref.watch(compositionProvider);
     // 렌즈를 바꾸는 중
     if (state?.paused ?? false) return const CoachPill(message: null);
-    return CoachPill(
+    final fit = preset == null ? null : state?.fit ?? CompositionFit.none;
+    final zoomTo = fit?.zoomTo(
+      zoom: zoom,
+      min: zoomRange.min,
+      max: zoomRange.max,
+    );
+    final ready = ref.watch(shootSignalProvider) == ShootSignal.ready;
+    final pill = CoachPill(
       message: CoachMessage.of(
         angle: ref.watch(angleGuideProvider),
-        fit: preset == null ? null : state?.fit ?? CompositionFit.none,
-        ready: ref.watch(shootSignalProvider) == ShootSignal.ready,
+        fit: fit,
+        ready: ready,
         front: ref.watch(activeLensProvider) == CameraLensDirection.front,
+        zoom: zoom,
+        zoomTo: zoomTo,
       ),
     );
+    if (preset == null || locked || ready) return pill;
+
+    // 크기 맞추기: 앞뒤로 움직이기 어려울 때. 크기가 곧 구도인 구도에서는 쓰지 않는다
+    final sizeScale = ref.watch(sizeScaleProvider);
+    final canMatch =
+        !(preset.template?.sizeFixed ?? false) &&
+        fit != null &&
+        fit.isSizeAction &&
+        fit.meanScale != null;
+    final chips = [
+      if (zoomTo != null)
+        _AssistChip(
+          icon: zoomTo > zoom ? Icons.zoom_in : Icons.zoom_out,
+          label: '${CoachMessage.zoomLabel(zoomTo)}배로',
+          semantics: '${CoachMessage.zoomLabel(zoomTo)}배로 줌',
+          onTap: () => onZoom(zoomTo),
+        ),
+      if (sizeScale != 1)
+        _AssistChip(
+          icon: Icons.undo,
+          label: '원래 크기',
+          semantics: '구도 원래 크기로 되돌리기',
+          onTap: ref.read(sizeScaleProvider.notifier).reset,
+        )
+      else if (canMatch)
+        _AssistChip(
+          icon: Icons.photo_size_select_small,
+          label: '지금 크기로',
+          semantics: '지금 보이는 크기를 목표로',
+          onTap: () => onMatchSize(preset),
+        ),
+    ];
+    if (chips.isEmpty) return pill;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        pill,
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: chips),
+      ],
+    );
   }
+}
+
+/// 코칭 아래의 작은 도움 버튼 (줌 맞추기·크기 맞추기).
+class _AssistChip extends StatelessWidget {
+  const _AssistChip({
+    required this.icon,
+    required this.label,
+    required this.semantics,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String semantics;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: semantics,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: AppTheme.scrimStrong,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppTheme.whiteFaint),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: AppTheme.white),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppTheme.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _GhostLayer extends ConsumerWidget {
@@ -1046,7 +1170,11 @@ class _DynamicFrameLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(compositionProvider);
-    final targets = Target.of(preset, finder);
+    final targets = Target.of(
+      preset,
+      finder,
+      sizeScale: ref.watch(sizeScaleProvider),
+    );
     // 화면 비율·반전이 방금 바뀌었으면 새 자리로, 인식이 멈췄으면 사람 프레임을 숨긴다
     final current =
         state != null &&
@@ -1175,15 +1303,32 @@ class _BottomControls extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: Center(
-                child: locked
-                    ? LockButton(locked: true, onLock: null, onUnlock: onUnlock)
-                    : _RoundIconButton(
-                        icon: Icons.cameraswitch_outlined,
-                        tooltip: '렌즈 전환',
-                        onPressed: onSwitchLens,
+              child: locked
+                  ? Center(
+                      child: LockButton(
+                        locked: true,
+                        onLock: null,
+                        onUnlock: onUnlock,
                       ),
-              ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _RoundIconButton(
+                          icon: Icons.cameraswitch_outlined,
+                          tooltip: '렌즈 전환',
+                          onPressed: onSwitchLens,
+                        ),
+                        // 내 정보: 하단 맨 오른쪽
+                        _RoundIconButton(
+                          icon: ref.watch(accountProvider).signedIn
+                              ? Icons.account_circle
+                              : Icons.account_circle_outlined,
+                          tooltip: 'MY',
+                          onPressed: () => showMySheet(context),
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),

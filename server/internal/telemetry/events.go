@@ -23,6 +23,8 @@ var AllowedEvents = map[string]bool{
 	"ad_native_shown":          true, // 구도 목록 네이티브 광고 표시
 	"ad_interstitial_shown":    true, // 저장 N회 전면 광고 표시
 	"ad_load_failed":           true, // 광고 로드 실패
+	"size_matched":             true, // "지금 크기로" (앞뒤로 못 움직일 때 목표 크기 변경, 1.1.0+)
+	"zoom_hint_used":           true, // 거리 안내 대신 나온 "N배로" 줌 버튼 사용 (1.1.0+)
 }
 
 // PresetEvents may carry a "preset" field and are also counted per preset.
@@ -31,6 +33,7 @@ var PresetEvents = map[string]bool{
 	"perfect_match":   true,
 	"photo_saved":     true,
 	"guide_locked":    true,
+	"size_matched":    true,
 }
 
 // TemplateIDs are the composition templates bundled in the app
