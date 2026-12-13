@@ -12,6 +12,9 @@ import (
 
 const userCols = `id, coalesce(email, ''), display_name, role, coalesce(password_hash, ''), created_at, last_login_at`
 
+// userColsU is userCols for queries that alias users as u.
+const userColsU = `u.id, coalesce(u.email, ''), u.display_name, u.role, coalesce(u.password_hash, ''), u.created_at, u.last_login_at`
+
 func scanUser(row pgx.Row) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.PasswordHash, &u.CreatedAt, &u.LastLoginAt)
@@ -42,21 +45,8 @@ func (p *Postgres) GetUserByEmail(ctx context.Context, email string) (User, erro
 }
 
 func (p *Postgres) GetUserByIdentity(ctx context.Context, provider, subject string) (User, error) {
-	return scanUser(p.pool.QueryRow(ctx, `SELECT `+prefixed("u", userCols)+` FROM users u
+	return scanUser(p.pool.QueryRow(ctx, `SELECT `+userColsU+` FROM users u
 		JOIN user_identities i ON i.user_id = u.id WHERE i.provider = $1 AND i.subject = $2`, provider, subject))
-}
-
-// prefixed qualifies the user columns with a table alias.
-func prefixed(alias, cols string) string {
-	parts := strings.Split(cols, ", ")
-	for i, c := range parts {
-		if strings.HasPrefix(c, "coalesce(") {
-			parts[i] = "coalesce(" + alias + "." + strings.TrimPrefix(c, "coalesce(")
-		} else {
-			parts[i] = alias + "." + c
-		}
-	}
-	return strings.Join(parts, ", ")
 }
 
 func (p *Postgres) CreateUser(ctx context.Context, u User, id *Identity) (User, error) {
@@ -129,7 +119,7 @@ func (p *Postgres) DeleteUser(ctx context.Context, userID int64) error {
 }
 
 func (p *Postgres) ListUsers(ctx context.Context, query string, limit int) ([]UserSummary, error) {
-	rows, err := p.pool.Query(ctx, `SELECT `+prefixed("u", userCols)+`,
+	rows, err := p.pool.Query(ctx, `SELECT `+userColsU+`,
 		coalesce(array_agg(i.provider ORDER BY i.provider) FILTER (WHERE i.provider IS NOT NULL), '{}')
 		FROM users u LEFT JOIN user_identities i ON i.user_id = u.id
 		WHERE $1 = '' OR u.email ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%'
