@@ -71,13 +71,6 @@ class Me {
   String get title => displayName.isNotEmpty
       ? displayName
       : (email.isNotEmpty ? email.split('@').first : '회원');
-
-  String get adFreeLabel => switch (adFreeReason) {
-    'staff' => '스태프라 광고 없이 쓰고 있어요',
-    'admin' => '관리자라 광고 없이 쓰고 있어요',
-    'paid' => '광고 제거를 이용하고 있어요',
-    _ => '광고 없이 쓰고 있어요',
-  };
 }
 
 /// 코드 확인 뒤 그 이메일의 계정 상태 (서버 `POST /v1/auth/email/verify`).
