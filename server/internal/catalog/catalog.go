@@ -17,6 +17,16 @@ import (
 	"github.com/ggorockee/like-zzix/server/internal/telemetry"
 )
 
+// templateIDs are the app's built-in compositions; only these appear in "hidden".
+var templateIDs = func() map[string]bool {
+	ids := map[string]bool{}
+	ts, _ := presets.Templates() // validated by presets tests
+	for _, t := range ts {
+		ids[t.ID] = true
+	}
+	return ids
+}()
+
 // Holder serves the current catalog.
 type Holder struct {
 	cur     atomic.Pointer[presets.Catalog]
@@ -71,12 +81,16 @@ func (h *Holder) refresh(ctx context.Context) error {
 		return err
 	}
 	var docs []json.RawMessage
-	var ids []string
+	var ids, hidden []string
 	drafts := 0
 	var version time.Time
 	for _, r := range rows {
 		if r.Status != store.StatusPublished {
 			drafts++
+			// 앱 내장 구도만 알린다 (그 밖의 초안 id는 공개하지 않음)
+			if templateIDs[r.ID] {
+				hidden = append(hidden, r.ID)
+			}
 			continue
 		}
 		doc := r.Doc
@@ -91,7 +105,7 @@ func (h *Holder) refresh(ctx context.Context) error {
 			version = r.UpdatedAt
 		}
 	}
-	c, err := presets.Build(version.UTC().Format(time.RFC3339), docs)
+	c, err := presets.BuildWithHidden(version.UTC().Format(time.RFC3339), docs, hidden)
 	if err != nil {
 		return err
 	}

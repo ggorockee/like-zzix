@@ -89,6 +89,9 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err := seed(ctx, st, log); err != nil {
 			return err
 		}
+		if err := seedTemplates(ctx, st, log); err != nil {
+			return err
+		}
 		holder = catalog.FromStore(st, embedded, metrics, log)
 		if err := holder.Refresh(ctx); err != nil {
 			log.Error("initial catalog load failed; serving embedded presets", "err", err)
@@ -147,6 +150,37 @@ func seed(ctx context.Context, st store.Store, log *slog.Logger) error {
 	}
 	if n > 0 {
 		log.Info("seeded presets from bundled file", "count", n)
+	}
+	return nil
+}
+
+// seedTemplates adds a published row for every app composition that has none,
+// so the admin console lists exactly what the app shows (text, order, photo, hide).
+func seedTemplates(ctx context.Context, st store.Store, log *slog.Logger) error {
+	templates, err := presets.Templates()
+	if err != nil {
+		return err
+	}
+	landmarks, err := presets.PlaceholderLandmarks()
+	if err != nil {
+		return err
+	}
+	var added []string
+	for _, t := range templates {
+		doc, err := presets.TemplateDoc(t, landmarks)
+		if err != nil {
+			return err
+		}
+		ok, err := st.InsertIfMissing(ctx, t.ID, doc, store.StatusPublished, presets.TemplateSortOrder(t), "seed:app-template")
+		if err != nil {
+			return err
+		}
+		if ok {
+			added = append(added, t.ID)
+		}
+	}
+	if len(added) > 0 {
+		log.Info("added app compositions to the preset table", "ids", added)
 	}
 	return nil
 }

@@ -224,6 +224,26 @@ void main() {
       expect(find(merged, 'cmp-frame').hasPhoto, isTrue);
     });
 
+    test('서버가 hidden으로 알려 준 그림 구도도 숨긴다', () {
+      final merged = PresetRepository.merge(
+        presets,
+        bundled,
+        hidden: {'cmp-frame', 'cmp-center'},
+      );
+      expect(merged.map((p) => p.id), isNot(contains('cmp-frame')));
+      expect(merged.map((p) => p.id), isNot(contains('cmp-center')));
+      expect(merged.length, 21);
+    });
+
+    test('hidden 파싱: 없거나 잘못되면 빈 집합', () {
+      expect(
+        PresetRepository.parseHidden('{"items":[],"hidden":["cmp-frame",1]}'),
+        {'cmp-frame'},
+      );
+      expect(PresetRepository.parseHidden('{"items":[]}'), isEmpty);
+      expect(PresetRepository.parseHidden('not json'), isEmpty);
+    });
+
     test('반전해도 사진 경로를 유지한다', () {
       final p = find(PresetRepository.merge(presets, bundled), 'cmp-thirds');
       expect(p.flipped.referenceAsset, p.referenceAsset);

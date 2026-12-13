@@ -361,3 +361,26 @@ func TestNewPasswordLoginRejectsPlaintext(t *testing.T) {
 		t.Fatal("empty config disables password login")
 	}
 }
+
+// 앱 내장 구도를 비공개로 바꾸면 공개 목록의 hidden에 나오고, 다른 초안 id는 나오지 않는다.
+func TestUnpublishedTemplateIsListedAsHidden(t *testing.T) {
+	e := newAdminEnv(t)
+	e.login(t, "boss@example.com")
+	if res, b := e.do(t, "PATCH", "/admin/v1/presets/cmp-center/status", `{"status":"draft"}`); res.StatusCode != 200 {
+		t.Fatalf("unpublish: %d %s", res.StatusCode, b)
+	}
+	body := `{"doc":` + validDoc("secret-draft", "초안") + `,"sort_order":5}`
+	if res, b := e.do(t, "POST", "/admin/v1/presets", body); res.StatusCode != 201 {
+		t.Fatalf("create: %d %s", res.StatusCode, b)
+	}
+	_, pub := e.do(t, "GET", "/v1/presets", "")
+	if !strings.Contains(pub, `"hidden":["cmp-center"]`) {
+		t.Fatalf("hidden must list the composition: %s", pub)
+	}
+	if strings.Contains(pub, "secret-draft") {
+		t.Fatal("other drafts must not leak")
+	}
+	if _, cfg := e.do(t, "GET", "/admin/v1/config", ""); !strings.Contains(cfg, `{"id":"cmp-frame","has_photo":false}`) {
+		t.Fatalf("config must list app compositions: %s", cfg)
+	}
+}

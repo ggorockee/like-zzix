@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { AdminConfig } from '~/composables/useAuth'
 import type { PresetRow } from '~/utils/preset'
-import { CATEGORY_LABELS } from '~/utils/preset'
+import { appVisibility, CATEGORY_LABELS } from '~/utils/preset'
 
 const { api, adminImageUrl } = useApi()
 const toast = useToast()
@@ -8,15 +9,20 @@ const toast = useToast()
 const { data, refresh, status, error } = await useAsyncData('admin-presets', () =>
   api<{ items: PresetRow[] }>('/admin/v1/presets')
 )
+const { data: config } = await useAsyncData('admin-config', () => api<AdminConfig>('/admin/v1/config'))
+const templates = computed(() => config.value?.templates ?? [])
 const rows = computed(() => data.value?.items ?? [])
-const publishedCount = computed(() => rows.value.filter(r => r.status === 'published').length)
+const visibility = (row: PresetRow) => appVisibility(row, templates.value)
+const visibleCount = computed(() => rows.value.filter(r => visibility(r).visible).length)
+const legacyCount = computed(() => rows.value.filter(r => visibility(r).kind === 'photo' && !visibility(r).visible).length)
 
 const columns = [
   // 휴대폰에서는 사진·이름·공개·편집만 보이게 (나머지는 sm 이상)
   { accessorKey: 'image', header: '사진' },
   { accessorKey: 'title', header: '프리셋', meta: { class: { td: 'whitespace-normal min-w-32' } } },
   { accessorKey: 'category', header: '카테고리', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
-  { accessorKey: 'status', header: '앱 공개' },
+  { accessorKey: 'status', header: '공개' },
+  { accessorKey: 'app', header: '앱에서', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
   { accessorKey: 'sort_order', header: '정렬', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
   { accessorKey: 'updated', header: '최근 수정', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
   { accessorKey: 'actions', header: '' }
@@ -55,7 +61,8 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
           구도 프리셋
         </h1>
         <p class="mt-1 text-sm text-muted">
-          전체 {{ rows.length }}개 · 앱 공개 {{ publishedCount }}개. 공개한 프리셋만 앱에 보입니다.
+          전체 {{ rows.length }}개 · 지금 앱에 보이는 것 {{ visibleCount }}개<span v-if="legacyCount"> · 앱에 안 나오는 옛 초안 {{ legacyCount }}개</span>.
+          앱에 내장된 구도 {{ templates.length }}개는 모두 여기서 관리합니다.
         </p>
       </div>
       <UButton
@@ -103,8 +110,27 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
           {{ row.original.doc.title }}
         </NuxtLink>
         <div class="text-xs text-muted">
-          {{ row.original.id }}
+          {{ row.original.id }} · {{ visibility(row.original).kindLabel }}
         </div>
+        <!-- 휴대폰에서는 '앱에서' 열이 숨으므로 이름 아래에 표시 -->
+        <UBadge
+          class="mt-1 sm:hidden"
+          :color="visibility(row.original).color"
+          variant="subtle"
+          :label="visibility(row.original).label"
+        />
+      </template>
+      <template #app-cell="{ row }">
+        <UTooltip
+          :text="visibility(row.original).note"
+          :disabled="!visibility(row.original).note"
+        >
+          <UBadge
+            :color="visibility(row.original).color"
+            variant="subtle"
+            :label="visibility(row.original).label"
+          />
+        </UTooltip>
       </template>
       <template #category-cell="{ row }">
         <UBadge
