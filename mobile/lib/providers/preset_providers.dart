@@ -32,7 +32,7 @@ final presetsProvider = FutureProvider<List<Preset>>((ref) async {
           // 구도 사진이 아직 등록되지 않은 서버면 번들 사진으로
           if (!remote.any((p) => ids.contains(p.id))) ...bundled,
           for (final p in remote) p.withBundledPhoto(bundled),
-        ]);
+        ], hidden: PresetRepository.parseHidden(raw!));
       }
     } on Object catch (e) {
       debugPrint('[Preset] 서버 목록 실패, 번들 사용: $e');

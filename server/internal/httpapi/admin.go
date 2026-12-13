@@ -62,9 +62,22 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 		MaxAge:           600,
 	}))
 
+	// 앱에 내장된 구도 (목록에서 "앱에 어떻게 보이는지" 표시용)
+	type templateInfo struct {
+		ID       string `json:"id"`
+		HasPhoto bool   `json:"has_photo"`
+	}
+	templates := []templateInfo{}
+	if ts, err := presets.Templates(); err == nil {
+		for _, t := range ts {
+			templates = append(templates, templateInfo{ID: t.ID, HasPhoto: t.HasPhoto})
+		}
+	}
+
 	// 로그인 화면이 쓰는 공개 설정
 	g.Get("/config", func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{
+			"templates":        templates,
 			"google_client_id": opt.GoogleClientID,
 			"categories":       presets.CategoryIDs(),
 			"dev_login":        opt.DevEmail != "",

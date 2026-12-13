@@ -104,6 +104,19 @@ func (m *Memory) SetStatus(_ context.Context, id, status, by string) error {
 	return nil
 }
 
+func (m *Memory) InsertIfMissing(_ context.Context, id string, doc json.RawMessage, status string, sortOrder int, by string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.presets[id]; ok {
+		return false, nil
+	}
+	m.presets[id] = &memPreset{Preset: Preset{
+		ID: id, Doc: append(json.RawMessage(nil), doc...), Status: status,
+		SortOrder: sortOrder, UpdatedAt: m.now(), UpdatedBy: by,
+	}}
+	return true, nil
+}
+
 func (m *Memory) SeedIfEmpty(_ context.Context, docs []json.RawMessage, sortOrders []int, by string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -63,6 +63,8 @@ type Store interface {
 	UpdatePreset(ctx context.Context, id string, doc json.RawMessage, sortOrder int, by string) error
 	DeletePreset(ctx context.Context, id string) error
 	SetStatus(ctx context.Context, id, status, by string) error
+	// InsertIfMissing inserts a preset with the given status unless the id exists; reports whether it inserted.
+	InsertIfMissing(ctx context.Context, id string, doc json.RawMessage, status string, sortOrder int, by string) (bool, error)
 	// SeedIfEmpty inserts published presets when the table is empty; returns how many.
 	SeedIfEmpty(ctx context.Context, docs []json.RawMessage, sortOrders []int, by string) (int, error)
 

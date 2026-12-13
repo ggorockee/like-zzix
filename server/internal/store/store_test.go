@@ -53,6 +53,20 @@ func runContract(t *testing.T, s Store) {
 		t.Fatalf("published list by sort_order: %+v", list)
 	}
 
+	// 없을 때만 넣기: 있는 id는 건드리지 않음
+	if ok, err := s.InsertIfMissing(ctx, "a", doc("a"), StatusDraft, 99, "seed"); err != nil || ok {
+		t.Fatalf("insert existing: %v %v", ok, err)
+	}
+	if got, _ := s.GetPreset(ctx, "a"); got.Status != StatusPublished || got.SortOrder != 10 {
+		t.Fatalf("existing row changed: %+v", got)
+	}
+	if ok, err := s.InsertIfMissing(ctx, "tpl", doc("tpl"), StatusPublished, 1000, "seed"); err != nil || !ok {
+		t.Fatalf("insert missing: %v %v", ok, err)
+	}
+	if err := s.DeletePreset(ctx, "tpl"); err != nil {
+		t.Fatal(err)
+	}
+
 	// 생성은 초안, 중복 id는 ErrExists
 	if err := s.CreatePreset(ctx, "new", doc("new"), 5, "admin@x"); err != nil {
 		t.Fatal(err)

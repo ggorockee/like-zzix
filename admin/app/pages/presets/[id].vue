@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PresetDoc, PresetRow } from '~/utils/preset'
-import { aspectRatioOf, CATEGORY_LABELS, emptyDoc, toSaveDoc, validateDoc } from '~/utils/preset'
+import type { AdminConfig } from '~/composables/useAuth'
+import { appVisibility, aspectRatioOf, CATEGORY_LABELS, emptyDoc, toSaveDoc, validateDoc } from '~/utils/preset'
 import { prepareImage } from '~/utils/image'
 
 const route = useRoute()
@@ -27,6 +28,17 @@ const imageSrc = computed(() => {
   if (newImage.value) return newImage.value.url
   if (row.value?.image_etag) return adminImageUrl(row.value.id, row.value.image_etag)
   return undefined
+})
+
+const { data: config } = await useAsyncData('admin-config', () => api<AdminConfig>('/admin/v1/config'))
+// 앱 내장 구도: 판정(가이드 모양)은 앱이 하므로 여기서는 글·순서·사진·공개만 바뀐다
+const templateNote = computed(() => {
+  if (isNew.value || !row.value) return ''
+  const tpl = config.value?.templates?.find(t => t.id === row.value?.id)
+  if (!tpl) return ''
+  const v = appVisibility(row.value, config.value?.templates ?? [])
+  const base = '앱에 내장된 구도입니다. 가이드 모양과 맞춤 판정은 앱이 하고, 여기서는 제목·설명·순서·사진·공개 여부를 바꿉니다.'
+  return v.note ? `${base} ${v.note}` : base
 })
 
 const categoryItems = Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }))
@@ -175,6 +187,15 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+
+    <UAlert
+      v-if="templateNote"
+      color="info"
+      variant="subtle"
+      icon="i-lucide-info"
+      :title="templateNote"
+      class="mb-4"
+    />
 
     <UAlert
       v-if="loadError"

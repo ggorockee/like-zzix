@@ -49,6 +49,7 @@ type Category struct {
 // Catalog is the validated, immutable preset list.
 type Catalog struct {
 	version string
+	hidden  []string
 	items   []Preset
 	byID    map[string]Preset
 	etag    string
@@ -96,7 +97,16 @@ func Parse(data []byte) (*Catalog, error) {
 // Build validates items and builds a catalog. An empty list is allowed
 // (e.g. every preset in the database is still a draft).
 func Build(version string, items []json.RawMessage) (*Catalog, error) {
-	c := &Catalog{version: version, byID: map[string]Preset{}}
+	return BuildWithHidden(version, items, nil)
+}
+
+// BuildWithHidden also lists ids that exist but are not published ("hidden"), so
+// the app can hide its built-in compositions that the admin unpublished.
+func BuildWithHidden(version string, items []json.RawMessage, hidden []string) (*Catalog, error) {
+	if hidden == nil {
+		hidden = []string{}
+	}
+	c := &Catalog{version: version, hidden: hidden, byID: map[string]Preset{}}
 	for i, item := range items {
 		p, err := Validate(item)
 		if err != nil {
@@ -114,7 +124,7 @@ func Build(version string, items []json.RawMessage) (*Catalog, error) {
 	for i, p := range c.items {
 		bodies[i] = p.Body
 	}
-	list, err := json.Marshal(map[string]any{"version": c.version, "items": bodies})
+	list, err := json.Marshal(map[string]any{"version": c.version, "items": bodies, "hidden": c.hidden})
 	if err != nil {
 		return nil, err
 	}

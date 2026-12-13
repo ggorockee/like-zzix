@@ -38,14 +38,21 @@ class PresetRepository {
   /// - 같은 id(`cmp-…`)면 구도에 글·사진·순서를 입힌다
   /// - 사진 관리 대상 구도([CompositionTemplate.hasPhoto])가 목록에서 빠지면 숨긴다
   ///   (관리자 콘솔에서 비공개로 바꾼 것). 목록에 구도가 하나도 없으면 옛 서버이므로 그대로 둔다.
+  /// - 서버가 [hidden]으로 알려 준 구도(관리자가 비공개로 바꾼 그림 구도 포함)는 숨긴다
   /// - 구도가 아닌 항목은 사진 프리셋으로 뒤에 붙인다
-  static List<Preset> merge(List<Preset> templates, List<Preset> photos) {
+  static List<Preset> merge(
+    List<Preset> templates,
+    List<Preset> photos, {
+    Set<String> hidden = const {},
+  }) {
     final ids = {for (final t in templates) t.id};
     final byId = {for (final p in photos) p.id: p};
     final managed = byId.keys.any(ids.contains);
     final merged = [
       for (final t in templates)
-        if (byId[t.id] case final doc?)
+        if (hidden.contains(t.id))
+          ...const <Preset>[]
+        else if (byId[t.id] case final doc?)
           t.withContent(doc)
         else if (!managed || !(t.template?.hasPhoto ?? false))
           t,
@@ -62,6 +69,21 @@ class PresetRepository {
   Future<List<Preset>> loadBundled() async {
     final raw = await _bundle.loadString(bundledAsset);
     return parse(raw);
+  }
+
+  /// 목록 응답의 `hidden`: 관리자가 비공개로 바꾼 앱 내장 구도 id (없으면 빈 집합).
+  static Set<String> parseHidden(String raw) {
+    try {
+      final hidden = (jsonDecode(raw) as Map<String, dynamic>)['hidden'];
+      return {
+        if (hidden is List)
+          for (final id in hidden)
+            if (id is String) id,
+      };
+    } on Object catch (e) {
+      debugPrint('[Preset] hidden 파싱 실패: $e');
+      return const {};
+    }
   }
 
   /// 목록 응답(`{"version":..,"items":[..]}`) 파싱. 잘못된 항목은 건너뛰고 정렬.

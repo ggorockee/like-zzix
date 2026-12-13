@@ -76,3 +76,58 @@ export function validateDoc(doc: PresetDoc, isNew: boolean): string[] {
   if (doc.pose.landmarks.length !== 33) errors.push('사진을 올려 포즈(관절 33개)를 추출해 주세요.')
   return errors
 }
+
+/** 앱에 내장된 구도 (서버 /admin/v1/config의 templates) */
+export interface AppTemplate { id: string, has_photo: boolean }
+
+export type PresetKind = 'template-photo' | 'template' | 'photo'
+
+export interface AppVisibility {
+  kind: PresetKind
+  /** 종류 이름 (구도·사진 프리셋) */
+  kindLabel: string
+  /** 지금 앱에 보이는지 */
+  visible: boolean
+  label: string
+  color: 'success' | 'neutral' | 'warning'
+  /** 도움말 (왜 이렇게 보이는지) */
+  note: string
+}
+
+/**
+ * 앱(PresetRepository.merge)이 이 행을 어떻게 보여 주는지.
+ * - 사진 구도: 공개일 때만 보임
+ * - 그림 구도: 공개면 보임. 비공개는 앱 1.0.1부터 숨김(1.0.0은 앱 내장이라 계속 보임)
+ * - 사진 프리셋(cmp- 아님): 공개일 때만 보임. 지금 있는 것은 구도 도입 전 옛 초안
+ */
+export function appVisibility(row: Pick<PresetRow, 'id' | 'status'>, templates: AppTemplate[]): AppVisibility {
+  const published = row.status === 'published'
+  const tpl = templates.find(t => t.id === row.id)
+  if (tpl?.has_photo) {
+    return published
+      ? { kind: 'template-photo', kindLabel: '구도(사진)', visible: true, label: '앱에 보임', color: 'success', note: '' }
+      : { kind: 'template-photo', kindLabel: '구도(사진)', visible: false, label: '앱에서 숨김', color: 'neutral', note: '' }
+  }
+  if (tpl) {
+    return published
+      ? { kind: 'template', kindLabel: '구도(그림)', visible: true, label: '앱에 보임', color: 'success', note: '' }
+      : {
+          kind: 'template',
+          kindLabel: '구도(그림)',
+          visible: false,
+          label: '숨김 (다음 앱 버전부터)',
+          color: 'warning',
+          note: '앱에 내장된 그림 구도라 지금 출시된 1.0.0에서는 계속 보입니다. 다음 버전부터 숨겨집니다.'
+        }
+  }
+  return published
+    ? { kind: 'photo', kindLabel: '사진 프리셋', visible: true, label: '앱에 보임', color: 'success', note: '' }
+    : {
+        kind: 'photo',
+        kindLabel: '사진 프리셋',
+        visible: false,
+        label: '앱에 안 나옴 (옛 초안)',
+        color: 'neutral',
+        note: '구도 방식 도입 전에 만든 사진 프리셋입니다. 비공개라 앱에 나오지 않습니다.'
+      }
+}

@@ -174,6 +174,16 @@ func (p *Postgres) SetStatus(ctx context.Context, id, status, by string) error {
 		`UPDATE presets SET status = $2, updated_by = $3, updated_at = now() WHERE id = $1`, id, status, by))
 }
 
+func (p *Postgres) InsertIfMissing(ctx context.Context, id string, doc json.RawMessage, status string, sortOrder int, by string) (bool, error) {
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO presets (id, doc, status, sort_order, updated_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
+		id, doc, status, sortOrder, by)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (p *Postgres) SeedIfEmpty(ctx context.Context, docs []json.RawMessage, sortOrders []int, by string) (int, error) {
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {

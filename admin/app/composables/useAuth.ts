@@ -1,5 +1,7 @@
+import type { AppTemplate } from '~/utils/preset'
+
 export interface AdminUser { email: string }
-export interface AdminConfig { google_client_id: string, categories: string[], dev_login: boolean, password_login: boolean }
+export interface AdminConfig { google_client_id: string, categories: string[], dev_login: boolean, password_login: boolean, templates?: AppTemplate[] }
 
 export function useAuth() {
   const user = useState<AdminUser | null>('admin-user', () => null)
