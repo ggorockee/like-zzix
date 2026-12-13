@@ -38,14 +38,14 @@
       "parameters": {
         "android_min_version": {
           "defaultValue": {
-            "value": "1.0.0"
+            "value": "1.1.0"
           },
           "valueType": "STRING",
           "description": "Android 최소 지원 버전 (x.y.z)"
         },
         "android_latest_version": {
           "defaultValue": {
-            "value": "1.0.0"
+            "value": "1.1.0"
           },
           "valueType": "STRING",
           "description": "Android 최신 버전 (x.y.z)"
