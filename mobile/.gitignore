@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Gradle 빌드 캐시 (third_party 플러그인 빌드 시 생김)
+**/.gradle/
