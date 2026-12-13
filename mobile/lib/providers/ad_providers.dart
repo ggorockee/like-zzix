@@ -5,6 +5,7 @@ import '../services/ad_service.dart';
 import '../services/save_ad_controller.dart';
 import '../services/app_initializer.dart';
 import '../services/telemetry_service.dart';
+import 'account_providers.dart';
 import 'api_providers.dart';
 
 /// 앱 초기화(Firebase → Crashlytics → Remote Config). 스플래시 화면이 이 작업을 기다린다.
@@ -17,9 +18,11 @@ final remoteAdFlagsProvider = Provider<AdFlags>(
 );
 
 /// 실제로 적용되는 광고 플래그.
-/// 계정별 광고 면제(M7)가 들어오면 이 Provider에서 함께 판단한다.
+/// 광고 없이 쓰는 회원(스태프·관리자, 나중에 유료)이면 모두 끈다 → 광고 SDK도 초기화하지 않음.
 final adFlagsProvider = Provider<AdFlags>(
-  (ref) => ref.watch(remoteAdFlagsProvider),
+  (ref) => ref.watch(adFreeProvider)
+      ? AdFlags.defaults
+      : ref.watch(remoteAdFlagsProvider),
 );
 
 /// 플래그가 바뀌면 이전 AdService는 dispose되어 미리 로드된 광고도 폐기된다.

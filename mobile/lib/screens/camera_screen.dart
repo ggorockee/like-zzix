@@ -31,6 +31,8 @@ import '../services/photo_cropper.dart';
 import '../services/vision_service.dart';
 import '../services/telemetry_service.dart';
 import '../widgets/about_sheet.dart';
+import '../widgets/my_sheet.dart';
+import '../providers/account_providers.dart';
 import '../widgets/angle_indicator.dart';
 import '../widgets/camera_preview_fullscreen.dart';
 import '../widgets/capture_notice.dart';
@@ -861,6 +863,15 @@ class _SettingsBar extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'MY',
+            onPressed: () => showMySheet(context),
+            icon: Icon(
+              ref.watch(accountProvider).signedIn
+                  ? Icons.account_circle
+                  : Icons.account_circle_outlined,
             ),
           ),
           IconButton(

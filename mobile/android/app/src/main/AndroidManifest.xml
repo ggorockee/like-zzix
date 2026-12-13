@@ -46,6 +46,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 카카오 로그인(카카오 계정 웹 로그인) 콜백: android/local.properties의 kakao.nativeAppKey -->
+        <activity
+            android:name="com.kakao.sdk.flutter.AuthCodeCustomTabsActivity"
+            android:exported="true">
+            <intent-filter android:label="flutter_web_auth">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kakao${kakaoNativeAppKey}" android:host="oauth"/>
+            </intent-filter>
+        </activity>
         <!-- AdMob App ID: android/local.properties의 admob.appId (없으면 Google 테스트 ID) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
