@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/ggorockee/like-zzix/server/internal/account"
 	"github.com/ggorockee/like-zzix/server/internal/admin"
 	"github.com/ggorockee/like-zzix/server/internal/catalog"
 	"github.com/ggorockee/like-zzix/server/internal/config"
@@ -109,6 +111,16 @@ func run(cfg config.Config, log *slog.Logger) error {
 		go purgeSessions(ctx, st, log)
 	} else {
 		log.Warn("admin API disabled (needs database, ADMIN_EMAILS and GOOGLE_CLIENT_ID)")
+	}
+
+	if st != nil {
+		svc, err := newAccounts(ctx, cfg, st.(store.Accounts), log)
+		if err != nil {
+			return err
+		}
+		opts.Accounts = svc
+		go accountsHousekeeping(ctx, svc, metrics, log)
+		log.Info("app accounts enabled", "providers", svc.Providers(), "email", svc.EmailEnabled())
 	}
 
 	api := httpapi.New(holder, opts)
@@ -216,6 +228,68 @@ func newAdmin(ctx context.Context, cfg config.Config, st store.Store) (*httpapi.
 		Password:       password,
 		DevEmail:       cfg.AdminDevEmail,
 	}, nil
+}
+
+// newAccounts enables each login method that is configured; a provider whose
+// keys cannot be fetched is logged and left off instead of stopping the server.
+func newAccounts(ctx context.Context, cfg config.Config, st store.Accounts, log *slog.Logger) (*account.Service, error) {
+	svc := &account.Service{Store: st, Verifiers: map[string]account.Verifier{}, AdminEmails: map[string]bool{}}
+	for e := range admin.ParseAllowlist(cfg.AdminEmails) {
+		svc.AdminEmails[e] = true
+	}
+	if len(cfg.AccountGoogleClientIDs) > 0 {
+		if v, err := account.NewGoogleVerifier(ctx, cfg.AccountGoogleClientIDs); err != nil {
+			log.Error("google login disabled", "err", err)
+		} else {
+			svc.Verifiers[store.ProviderGoogle] = v
+		}
+	}
+	if cfg.AppleBundleID != "" {
+		if v, err := account.NewAppleVerifier(ctx, cfg.AppleBundleID); err != nil {
+			log.Error("apple login disabled", "err", err)
+		} else {
+			svc.Verifiers[store.ProviderApple] = v
+		}
+	}
+	if cfg.KakaoAppID != 0 {
+		svc.Verifiers[store.ProviderKakao] = &account.KakaoVerifier{
+			AppID: cfg.KakaoAppID, BaseURL: "https://kapi.kakao.com", Client: &http.Client{Timeout: 10 * time.Second},
+		}
+	}
+	if cfg.SMTPHost != "" {
+		svc.Mailer = &account.SMTPMailer{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser,
+			Password: cfg.SMTPPassword, From: cfg.SMTPFrom, FromName: "라익찍스"}
+	}
+	return svc, nil
+}
+
+// accountsHousekeeping refreshes the user-count gauge and purges expired sessions and codes.
+func accountsHousekeeping(ctx context.Context, svc *account.Service, m *telemetry.Metrics, log *slog.Logger) {
+	run := func() {
+		if n, err := svc.Store.CountUsers(ctx); err == nil {
+			m.SetUsers(n)
+		} else {
+			m.DBError("count_users")
+		}
+		now := time.Now()
+		if n, err := svc.Store.DeleteExpiredUserSessions(ctx, now); err != nil {
+			log.Warn("user session purge failed", "err", err)
+		} else if n > 0 {
+			log.Info("expired user sessions purged", "count", n)
+		}
+		_, _ = svc.Store.DeleteExpiredEmailCodes(ctx, now)
+	}
+	run()
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			run()
+		}
+	}
 }
 
 type rejectAll struct{}

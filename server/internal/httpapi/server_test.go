@@ -183,6 +183,10 @@ func TestHealthAndPrivacy(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(body, "라익찍스 고객지원") {
 		t.Fatalf("support: %d", res.StatusCode)
 	}
+	res, body = do(t, app, httptest.NewRequest(http.MethodGet, "/account-delete", nil))
+	if res.StatusCode != 200 || !strings.Contains(body, "회원 탈퇴") {
+		t.Fatalf("account-delete: %d", res.StatusCode)
+	}
 }
 
 func scrape(t *testing.T, m *telemetry.Metrics) string {
