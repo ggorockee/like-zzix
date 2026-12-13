@@ -27,7 +27,8 @@ enum AppEvent {
   adInterstitialShown('ad_interstitial_shown'),
   adLoadFailed('ad_load_failed'),
   sizeMatched('size_matched'),
-  zoomHintUsed('zoom_hint_used');
+  zoomHintUsed('zoom_hint_used'),
+  whatsNewShown('whats_new_shown');
 
   const AppEvent(this.wireName);
 

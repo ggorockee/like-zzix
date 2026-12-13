@@ -10,6 +10,7 @@ import '../providers/ad_providers.dart';
 import '../providers/api_providers.dart';
 import '../providers/preset_providers.dart';
 import '../services/app_initializer.dart';
+import '../services/release_note_service.dart';
 import '../services/telemetry_service.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/logo_mark.dart';
@@ -64,13 +65,27 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
     final telemetry = ref.read(telemetryProvider);
     if (bootstrap case final b?) {
-      // 강제 업데이트면 여기서 멈춘다.
-      await UpdatePrompt.showIfNeeded(
+      final notes = ReleaseNoteService(
+        currentVersion: b.currentVersion,
+        remoteSource: b.releaseNoteSource,
+        afterUpdateEnabled: b.releaseNoteEnabled,
+      );
+      // 강제 업데이트면 여기서 멈춘다. 카드는 한 번에 하나: 새 버전 안내를 띄웠으면
+      // "새로워진 점"은 다음 실행으로
+      final prompted = await UpdatePrompt.showIfNeeded(
         context,
         policy: b.updatePolicy,
         current: b.currentVersion,
+        notes: notes,
         telemetry: telemetry,
       );
+      if (!prompted && mounted) {
+        await UpdatePrompt.showWhatsNew(
+          context,
+          notes: notes,
+          telemetry: telemetry,
+        );
+      }
     }
     telemetry?.record(AppEvent.appOpen);
     if (mounted) context.go('/');

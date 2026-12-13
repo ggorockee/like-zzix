@@ -25,6 +25,7 @@ var AllowedEvents = map[string]bool{
 	"ad_load_failed":           true, // 광고 로드 실패
 	"size_matched":             true, // "지금 크기로" (앞뒤로 못 움직일 때 목표 크기 변경, 1.1.0+)
 	"zoom_hint_used":           true, // 거리 안내 대신 나온 "N배로" 줌 버튼 사용 (1.1.0+)
+	"whats_new_shown":          true, // 업데이트 후 "새로워진 점" 카드 (1.1.0+)
 }
 
 // PresetEvents may carry a "preset" field and are also counted per preset.

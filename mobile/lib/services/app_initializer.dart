@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../models/ad_flags.dart';
 import '../models/app_version.dart';
+import 'release_note_service.dart';
 import 'remote_config_service.dart';
 
 /// 앱 시작 시 한 번 읽어 두는 원격 설정.
@@ -17,6 +18,8 @@ class AppBootstrap {
     required this.adFlags,
     required this.updatePolicy,
     required this.currentVersion,
+    this.releaseNoteSource = '',
+    this.releaseNoteEnabled = true,
   });
 
   static const fallback = AppBootstrap(
@@ -28,6 +31,10 @@ class AppBootstrap {
   final AdFlags adFlags;
   final UpdatePolicy updatePolicy;
   final AppVersion currentVersion;
+
+  /// Remote Config `release_note`·`release_note_enabled`
+  final String releaseNoteSource;
+  final bool releaseNoteEnabled;
 }
 
 /// 앱 시작 시 초기화: Firebase → Crashlytics → Remote Config(광고 플래그·업데이트 정책).
@@ -36,6 +43,8 @@ class AppBootstrap {
 Future<AppBootstrap> initializeApp() async {
   final info = await PackageInfo.fromPlatform();
   final currentVersion = AppVersion.parse(info.version);
+  // 다른 값을 저장하기 전에: 새 설치는 "새로워진 점"을 띄우지 않는다
+  await ReleaseNoteService.recordFirstInstall(currentVersion);
   try {
     // 네이티브 설정 파일(google-services.json / GoogleService-Info.plist)을 사용.
     await Firebase.initializeApp();
@@ -59,6 +68,8 @@ Future<AppBootstrap> initializeApp() async {
       packageName: info.packageName,
     ),
     currentVersion: currentVersion,
+    releaseNoteSource: remoteConfig.releaseNoteSource,
+    releaseNoteEnabled: remoteConfig.releaseNoteEnabled,
   );
   debugPrint(
     '[RemoteConfig] ${bootstrap.adFlags}, 버전 $currentVersion '

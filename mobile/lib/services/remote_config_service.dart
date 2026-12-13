@@ -72,4 +72,10 @@ class RemoteConfigService {
       message: get(RemoteConfigKeys.updateMessage),
     );
   }
+
+  String get releaseNoteSource =>
+      _remoteConfig.getString(RemoteConfigKeys.releaseNote);
+
+  bool get releaseNoteEnabled =>
+      _remoteConfig.getBool(RemoteConfigKeys.releaseNoteEnabled);
 }

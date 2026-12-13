@@ -95,6 +95,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/release_notes.json
     - assets/templates/
     - assets/presets/
     - assets/presets/reference/
