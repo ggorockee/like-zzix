@@ -18,6 +18,8 @@ val localProperties = Properties().apply {
 }
 val admobAppId: String =
     localProperties.getProperty("admob.appId") ?: "ca-app-pub-3940256099942544~3347511713"
+// - kakao.nativeAppKey: 카카오 로그인 콜백 스킴 kakao<키> (env/prod.json의 KAKAO_NATIVE_APP_KEY와 같은 값)
+val kakaoNativeAppKey: String = localProperties.getProperty("kakao.nativeAppKey") ?: "none"
 
 // 릴리스 업로드 서명: 커밋하지 않는 android/key.properties (storeFile·storePassword·keyAlias·keyPassword)
 // 없으면 릴리스도 디버그 키로 서명한다 (로컬 `flutter run --release` 용, 스토어 업로드 불가)
@@ -50,6 +52,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["admobAppId"] = admobAppId
+        manifestPlaceholders["kakaoNativeAppKey"] = kakaoNativeAppKey
     }
 
     signingConfigs {

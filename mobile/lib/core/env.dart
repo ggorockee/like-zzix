@@ -4,4 +4,19 @@ abstract final class Env {
   static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   static bool get hasApi => apiBaseUrl.isNotEmpty;
+
+  /// Google 로그인: 서버가 ID 토큰을 확인할 웹 클라이언트 ID (Android·iOS 공통 serverClientId).
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
+
+  /// Google 로그인 iOS 클라이언트 ID (Info.plist의 URL 스킴과 짝).
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+  );
+
+  /// 카카오 네이티브 앱 키 (AndroidManifest·Info.plist의 kakao<키> 스킴과 짝).
+  static const kakaoNativeAppKey = String.fromEnvironment(
+    'KAKAO_NATIVE_APP_KEY',
+  );
 }

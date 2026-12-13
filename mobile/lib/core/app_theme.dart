@@ -39,6 +39,10 @@ abstract final class AppTheme {
   static const whiteMuted = Color(0xB3FFFFFF); // 70%
   static const whiteFaint = Color(0x3DFFFFFF); // 24%
 
+  // 예외: 외부 로그인 버튼은 각 회사 디자인 가이드 색을 따른다 (MY 화면에서만 사용)
+  static const kakaoYellow = Color(0xFFFEE500);
+  static const kakaoLabel = Color(0xD9000000); // 검정 85%
+
   static final ThemeData dark = _build();
 
   static ThemeData _build() {
