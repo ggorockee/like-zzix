@@ -17,6 +17,7 @@ class CompositionTemplate {
     this.scene = 'plain',
     this.hasPhoto = false,
     this.silhouette = const [],
+    this.sizeFixed = false,
   });
 
   factory CompositionTemplate.fromJson(Map<String, dynamic> json) {
@@ -37,6 +38,7 @@ class CompositionTemplate {
         for (final p in json['silhouette'] as List<dynamic>? ?? const [])
           [for (final q in p as List<dynamic>) _point(q)],
       ],
+      sizeFixed: json['size_fixed'] as bool? ?? false,
     );
   }
 
@@ -52,6 +54,9 @@ class CompositionTemplate {
   /// 예시 사진 속 인물 윤곽 (4:3 뷰파인더 기준 0~1, 사람마다 하나).
   /// 비어 있으면 간단한 사람 모양을 그린다.
   final List<List<Offset>> silhouette;
+
+  /// 크기가 곧 구도라서 "지금 크기로"를 쓰지 않는 구도 (얼굴 타이트 크롭·전신)
+  final bool sizeFixed;
 
   /// 윤곽을 만든 화면 비율 (가로/세로)
   static const silhouetteAspect = 3 / 4;
@@ -85,6 +90,7 @@ class CompositionTemplate {
     silhouette: [
       for (final poly in silhouette) [for (final p in poly) _mirror(p)],
     ],
+    sizeFixed: sizeFixed,
   );
 }
 

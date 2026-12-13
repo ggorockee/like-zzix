@@ -49,11 +49,14 @@ class CoachMessage {
   /// 우선순위: 완성 → 폰 세우기 → 사람 찾기·잘림 → 거리 → 폰 각도 → 위치 → 시선.
   ///
   /// [front]는 전면 카메라. 카메라가 반대쪽을 보므로 폰을 기울일 방향이 반대다.
+  /// [zoom]·[zoomTo]: 걸어서 맞출 크기를 줌으로 맞출 수 있으면 걸음 대신 확대·축소를 안내한다.
   static CoachMessage? of({
     required AngleGuide? angle,
     required CompositionFit? fit,
     required bool ready,
     bool front = false,
+    double zoom = 1,
+    double? zoomTo,
   }) {
     if (ready) {
       return const CoachMessage(
@@ -92,6 +95,11 @@ class CoachMessage {
         return move(PhoneMotion.up, '머리가 잘려요. 폰을 위로 올리세요');
       case CoachAction.showFeet:
         return warn(Icons.open_in_full, '발끝까지 보이게 뒤로 가세요');
+      case CoachAction.stepBack || CoachAction.stepCloser when zoomTo != null:
+        final label = zoomLabel(zoomTo);
+        return zoomTo > zoom
+            ? warn(Icons.zoom_in, '$label배로 확대하세요 (아래 버튼)')
+            : warn(Icons.zoom_out, '$label배로 줄이세요 (아래 버튼)');
       case CoachAction.stepBack:
         return warn(Icons.open_in_full, '뒤로 $steps 걸음 가세요');
       case CoachAction.stepCloser:
@@ -128,6 +136,10 @@ class CoachMessage {
           ),
         };
   }
+
+  /// 줌 배율 표시 (2 → "2", 1.4 → "1.4")
+  static String zoomLabel(double z) =>
+      z == z.roundToDouble() ? z.toStringAsFixed(0) : z.toStringAsFixed(1);
 
   /// 윗부분을 내 쪽으로 기울이면 후면 카메라는 위를, 전면 카메라는 아래를 본다.
   static CoachMessage? _angle(

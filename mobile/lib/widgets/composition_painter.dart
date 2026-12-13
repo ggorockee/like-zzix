@@ -232,13 +232,20 @@ abstract final class CompositionPainter {
       Paint()..color = AppTheme.white.withValues(alpha: opacity),
     );
     final fill = Paint()..color = color.withValues(alpha: 0.55);
+    // "지금 크기로"로 목표 크기를 바꿨으면 첫 인물 자리를 중심으로 같은 배율로 그린다
+    final k = scaleOf(template, targets.first, size);
+    final pivot = targets.first.center;
+    canvas
+      ..translate(pivot.dx, pivot.dy)
+      ..scale(k)
+      ..translate(-pivot.dx, -pivot.dy);
     if (template.silhouette.isEmpty) {
       people(canvas, size, template, fill);
     } else {
       final line = Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
+        ..strokeWidth = 2 / k
         ..strokeJoin = StrokeJoin.round;
       for (final poly in template.silhouetteIn(size, targets.first.center)) {
         final path = GuideStroke.smooth(poly, closed: true);
@@ -248,6 +255,20 @@ abstract final class CompositionPainter {
       }
     }
     canvas.restore();
+  }
+
+  /// 화면 목표 크기 ÷ 구도 원래 크기 (1이면 그대로).
+  static double scaleOf(
+    CompositionTemplate template,
+    Target target,
+    Size size,
+  ) {
+    final base = switch (template.subjects.first) {
+      final FaceSpec s => FaceTarget.of(s, size),
+      final BodySpec s => BodyTarget.of(s, size),
+    };
+    final k = target.size / base.size;
+    return k.isFinite && k > 0 ? k : 1;
   }
 
   /// 구도 안의 사람들을 그린다 (카드 도식·일러스트 공용).

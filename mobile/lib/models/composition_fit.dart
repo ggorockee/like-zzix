@@ -40,21 +40,49 @@ enum CoachAction {
 sealed class Target {
   const Target({this.label});
 
-  static List<Target> of(Preset preset, Size finder) {
+  /// [sizeScale]: 사용자가 "지금 크기로"로 바꾼 목표 크기 배율 (1이면 구도 그대로).
+  static List<Target> of(Preset preset, Size finder, {double sizeScale = 1}) {
     if (finder.isEmpty) return const [];
     final template = preset.template;
+    final List<Target> base;
     if (template != null) {
-      return [
+      base = [
         for (final s in template.subjects)
           switch (s) {
             FaceSpec() => FaceTarget.of(s, finder),
             BodySpec() => BodyTarget.of(s, finder),
           },
       ];
+    } else {
+      final photo = BodyTarget.ofPhoto(preset, finder);
+      base = photo == null ? const [] : [photo];
     }
-    final photo = BodyTarget.ofPhoto(preset, finder);
-    return photo == null ? const [] : [photo];
+    if (sizeScale == 1) return base;
+    return [for (final t in base) t.scaled(sizeScale)];
   }
+
+  /// 목표 크기 배율을 화면 안에 들어오는 범위로 제한한다.
+  static double clampScale(List<Target> base, double k, Size finder) {
+    var lo = 0.3;
+    var hi = 4.0;
+    for (final t in base) {
+      switch (t) {
+        case FaceTarget():
+          hi = math.min(hi, finder.height * 0.9 / t.sizeMax);
+          lo = math.max(lo, finder.height * 0.03 / t.sizeMin);
+        case BodyTarget():
+          final c = t.center.dy;
+          final up = c - t.head.dy;
+          final down = t.bottom.dy - c;
+          if (up > 0) hi = math.min(hi, c / up);
+          if (down > 0) hi = math.min(hi, (finder.height - c) / down);
+      }
+    }
+    return hi < lo ? 1 : k.clamp(lo, hi);
+  }
+
+  /// 같은 자리에서 목표 크기만 [k]배로.
+  Target scaled(double k);
 
   final String? label;
 
@@ -157,6 +185,16 @@ class FaceTarget extends Target {
 
   @override
   double get meters => 0.19;
+
+  @override
+  FaceTarget scaled(double k) => FaceTarget(
+    center: center,
+    radius: radius,
+    sizeMin: sizeMin * k,
+    sizeMax: sizeMax * k,
+    gaze: gaze,
+    label: label,
+  );
 
   @override
   TargetFit evaluate(LivePerson? live, Set<GuidePart> previous) {
@@ -298,6 +336,19 @@ class BodyTarget extends Target {
   };
 
   @override
+  BodyTarget scaled(double k) {
+    final c = center;
+    return BodyTarget(
+      head: c + (head - c) * k,
+      bottom: c + (bottom - c) * k,
+      span: span,
+      finder: finder,
+      halfWidth: halfWidth * k,
+      label: label,
+    );
+  }
+
+  @override
   TargetFit evaluate(LivePerson? live, Set<GuidePart> previous) {
     final body = live?.body;
     if (body == null) return const TargetFit(live: null);
@@ -373,6 +424,42 @@ class CompositionFit {
       : targets.map((t) => t.score).reduce((a, b) => math.min(a, b));
 
   bool get hasPerson => targets.any((t) => t.live != null);
+
+  /// 크기가 맞지 않아 앞뒤로 움직이라는 안내인지
+  bool get isSizeAction => const {
+    CoachAction.stepBack,
+    CoachAction.stepCloser,
+    CoachAction.personBack,
+    CoachAction.personCloser,
+  }.contains(action);
+
+  /// 모두 잡혔을 때 (지금 크기 ÷ 목표 크기)의 기하 평균. 잡히지 않았으면 null.
+  double? get meanScale {
+    if (!hasEveryone || targets.any((t) => t.cut != null)) return null;
+    final logs = [for (final t in targets) math.log(math.max(1e-3, t.scale))];
+    return math.exp(logs.reduce((a, b) => a + b) / logs.length);
+  }
+
+  /// 촬영자가 움직이라는 안내 대신 줌으로 맞출 배율. 범위를 벗어나면 null(걸어서 맞춤).
+  /// 줌을 [z]배 바꾸면 화면 속 크기도 [z]배가 된다. 초광각(1배 미만)으로는 내려가지 않는다
+  /// (얼굴이 일그러지고 렌즈가 바뀌어 인식이 잠깐 멈춤).
+  double? zoomTo({
+    required double zoom,
+    required double min,
+    required double max,
+  }) {
+    if (action != CoachAction.stepBack && action != CoachAction.stepCloser) {
+      return null;
+    }
+    final s = meanScale;
+    if (s == null) return null;
+    final next = (zoom / s * 10).round() / 10;
+    final floor = math.max(min, math.min(1.0, zoom));
+    if (next < floor - 1e-6 || next > max + 1e-6) return null;
+    if ((next - zoom).abs() < 0.1) return null;
+    return next;
+  }
+
   bool get hasEveryone =>
       targets.isNotEmpty && targets.every((t) => t.live != null);
 

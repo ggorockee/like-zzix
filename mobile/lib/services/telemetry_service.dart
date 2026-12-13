@@ -25,7 +25,9 @@ enum AppEvent {
   volumeCaptured('volume_captured'),
   adNativeShown('ad_native_shown'),
   adInterstitialShown('ad_interstitial_shown'),
-  adLoadFailed('ad_load_failed');
+  adLoadFailed('ad_load_failed'),
+  sizeMatched('size_matched'),
+  zoomHintUsed('zoom_hint_used');
 
   const AppEvent(this.wireName);
 
