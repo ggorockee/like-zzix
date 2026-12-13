@@ -5,6 +5,7 @@ const route = useRoute()
 
 const nav = computed(() => [
   { label: '프리셋', icon: 'i-lucide-images', to: '/presets', active: route.path.startsWith('/presets') },
+  { label: '회원', icon: 'i-lucide-users', to: '/users', active: route.path.startsWith('/users') },
   { label: '모니터링 (Grafana)', icon: 'i-lucide-activity', to: config.public.grafanaUrl as string, target: '_blank' }
 ])
 </script>

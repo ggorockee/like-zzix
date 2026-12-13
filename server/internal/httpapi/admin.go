@@ -13,6 +13,7 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
 
+	"github.com/ggorockee/like-zzix/server/internal/account"
 	"github.com/ggorockee/like-zzix/server/internal/admin"
 	"github.com/ggorockee/like-zzix/server/internal/catalog"
 	"github.com/ggorockee/like-zzix/server/internal/presets"
@@ -38,6 +39,8 @@ type AdminOptions struct {
 	DevEmail string
 	// LoginLimit is login attempts per minute per IP (default 5).
 	LoginLimit int
+
+	accounts *account.Service // set by New from Options.Accounts
 }
 
 const (
@@ -82,6 +85,7 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 			"categories":       presets.CategoryIDs(),
 			"dev_login":        opt.DevEmail != "",
 			"password_login":   opt.Password != nil,
+			"accounts":         opt.accounts != nil,
 		})
 	})
 
@@ -142,6 +146,10 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 	g.Get("/me", auth, func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{"email": c.Locals("email")})
 	})
+
+	if opt.accounts != nil {
+		mountAdminUsers(g, auth, m, log, opt.accounts)
+	}
 
 	g.Get("/presets", auth, func(c *fiber.Ctx) error {
 		list, err := opt.Store.ListPresets(c.UserContext(), false)

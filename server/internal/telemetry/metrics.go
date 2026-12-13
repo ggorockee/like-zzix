@@ -37,6 +37,7 @@ type Metrics struct {
 	dbErrors     *prometheus.CounterVec
 	refreshes    *prometheus.CounterVec
 	lastRefresh  prometheus.Gauge
+	accounts     *accountMetrics
 }
 
 // New registers all collectors. version and commit label likezzix_build_info.
@@ -131,6 +132,7 @@ func New(version, commit string) *Metrics {
 		m.refreshes.WithLabelValues(r)
 	}
 	m.dbUp.Set(-1)
+	m.registerAccounts(reg)
 	return m
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/recover"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/ggorockee/like-zzix/server/internal/account"
 	"github.com/ggorockee/like-zzix/server/internal/catalog"
 	"github.com/ggorockee/like-zzix/server/internal/store"
 	"github.com/ggorockee/like-zzix/server/internal/telemetry"
@@ -26,6 +27,8 @@ type Options struct {
 	Store store.Store
 	// Admin enables /admin/v1; nil disables the admin API.
 	Admin *AdminOptions
+	// Accounts enables app member login (/v1/auth/*, /v1/me) and the admin user list; nil disables them.
+	Accounts *account.Service
 }
 
 // maxEventsBody bounds POST /v1/events (the app body limit is raised for image uploads).
@@ -47,6 +50,9 @@ var privacyHTML []byte
 
 //go:embed support.html
 var supportHTML []byte
+
+//go:embed account_delete.html
+var accountDeleteHTML []byte
 
 // New builds the public API (and the admin API when opt.Admin is set).
 func New(holder *catalog.Holder, opt Options) *fiber.App {
@@ -77,7 +83,11 @@ func New(holder *catalog.Holder, opt Options) *fiber.App {
 	app.Use(recover.New())
 	app.Use(observe(m, opt.Log))
 	if opt.Admin != nil {
+		opt.Admin.accounts = opt.Accounts
 		mountAdmin(app, holder, m, opt.Log, opt.Admin)
+	}
+	if opt.Accounts != nil {
+		mountAccounts(app, m, opt.Log, opt.Accounts)
 	}
 
 	// 스토어에 적은 개발자 사이트 주소로 들어오면 고객지원 페이지로
@@ -162,6 +172,13 @@ func New(holder *catalog.Holder, opt Options) *fiber.App {
 		c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
 		c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
 		return c.Send(privacyHTML)
+	})
+
+	// Google Play "계정 삭제 URL": 앱 밖에서 삭제를 요청하는 방법
+	app.Get("/account-delete", func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+		c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
+		return c.Send(accountDeleteHTML)
 	})
 
 	// 스토어 등록 "지원 URL"

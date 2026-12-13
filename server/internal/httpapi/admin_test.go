@@ -36,6 +36,9 @@ type adminEnv struct {
 	m      *telemetry.Metrics
 	allow  admin.Allowlist
 	cookie string
+	holder *catalog.Holder
+	opt    *AdminOptions
+	log    *slog.Logger
 }
 
 func newAdminEnv(t *testing.T, mods ...func(*AdminOptions)) *adminEnv {
@@ -70,7 +73,7 @@ func newAdminEnv(t *testing.T, mods ...func(*AdminOptions)) *adminEnv {
 		mod(opt)
 	}
 	app := New(holder, Options{Metrics: m, Store: st, Log: quiet, Admin: opt})
-	return &adminEnv{app: app, store: st, m: m, allow: allow}
+	return &adminEnv{app: app, store: st, m: m, allow: allow, holder: holder, opt: opt, log: quiet}
 }
 
 func (e *adminEnv) do(t *testing.T, method, path, body string, headers ...string) (*http.Response, string) {

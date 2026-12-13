@@ -30,10 +30,11 @@ func TestPostgresContract(t *testing.T) {
 	if again, err := pg.Migrate(ctx); err != nil || len(again) != 0 {
 		t.Fatalf("migrate twice: %v %v", again, err)
 	}
-	if _, err := pg.pool.Exec(ctx, `TRUNCATE presets, admin_sessions`); err != nil {
+	if _, err := pg.pool.Exec(ctx, `TRUNCATE presets, admin_sessions, users, user_identities, user_sessions, email_codes`); err != nil {
 		t.Fatal(err)
 	}
 	runContract(t, pg)
+	runAccountsContract(t, pg)
 }
 
 func runContract(t *testing.T, s Store) {

@@ -15,6 +15,7 @@ type Memory struct {
 	mu       sync.Mutex
 	presets  map[string]*memPreset
 	sessions map[string]Session
+	accounts *memAccounts
 	now      func() time.Time
 }
 
