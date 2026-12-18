@@ -44,6 +44,8 @@ type Subject struct {
 	Head   [2]float64 `json:"head,omitempty"`
 	Bottom [2]float64 `json:"bottom,omitempty"`
 	Span   string     `json:"span,omitempty"`
+	Gaze   string     `json:"gaze,omitempty"`
+	Label  string     `json:"label,omitempty"`
 }
 
 // Angle is the recommended camera elevation (degrees).
@@ -79,8 +81,12 @@ func ValidateComposition(raw json.RawMessage) error {
 	for i, s := range c.Subjects {
 		switch s.Detect {
 		case "face":
-			if !inFrame(s.Anchor) || s.Radius <= 0 || s.Radius > 0.5 || s.Size[0] <= 0 || s.Size[1] <= 0 {
-				return fmt.Errorf("subject %d: face needs anchor, radius (0~0.5] and size", i)
+			// size = 얼굴 상자 높이 [최소, 최대] (뷰파인더 높이 대비), radius = 얼굴 중심 허용 반경
+			if !inFrame(s.Anchor) || s.Radius <= 0 || s.Radius > 0.5 || s.Size[0] <= 0 || s.Size[1] <= s.Size[0] || s.Size[1] > 1.5 {
+				return fmt.Errorf("subject %d: face needs anchor, radius (0~0.5] and size [min, max] with 0 < min < max", i)
+			}
+			if s.Gaze != "" && s.Gaze != "left" && s.Gaze != "right" {
+				return fmt.Errorf("subject %d: gaze must be left or right", i)
 			}
 		case "body":
 			if !inFrame(s.Head) || !inFrame(s.Bottom) || s.Bottom[1] <= s.Head[1] || !spans[s.Span] {

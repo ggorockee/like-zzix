@@ -26,6 +26,8 @@ func TestCompositionRejects(t *testing.T) {
 		"no subject":    `{"elements":[],"subjects":[]}`,
 		"bad detect":    `{"subjects":[{"detect":"hand"}]}`,
 		"face no size":  `{"subjects":[{"detect":"face","anchor":[0.5,0.4],"radius":0.06}]}`,
+		"size min>=max": `{"subjects":[{"detect":"face","anchor":[0.5,0.4],"radius":0.06,"size":[0.2,0.1]}]}`,
+		"bad gaze":      `{"subjects":[{"detect":"face","anchor":[0.5,0.4],"radius":0.06,"size":[0.1,0.2],"gaze":"up"}]}`,
 		"body upside":   `{"subjects":[{"detect":"body","head":[0.5,0.9],"bottom":[0.5,0.2],"span":"feet"}]}`,
 		"unknown type":  `{"subjects":[{"detect":"face","anchor":[0.5,0.4],"radius":0.06,"size":[0.1,0.2]}],"elements":[{"type":"star"}]}`,
 		"line 1 point":  `{"subjects":[{"detect":"face","anchor":[0.5,0.4],"radius":0.06,"size":[0.1,0.2]}],"elements":[{"type":"line","points":[[0,0]]}]}`,
