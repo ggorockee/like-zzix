@@ -13,9 +13,26 @@ final presetRepositoryProvider = Provider<PresetRepository>(
   (ref) => PresetRepository(),
 );
 
-/// 벡터 구도 + 사진 프리셋.
+/// 구도 목록 한 벌: 탭(서버 `categories`, 없으면 기본 4개)과 프리셋.
+@immutable
+class PresetCatalog {
+  const PresetCatalog(this.tabs, this.presets);
+
+  final List<PresetCategory> tabs;
+  final List<Preset> presets;
+
+  /// 프리셋이 들어갈 탭. 모르는 탭이면 첫 탭(옛 서버·지운 탭 대비).
+  PresetCategory tabOf(Preset preset) {
+    for (final t in tabs) {
+      if (t.matches(preset.category.id)) return t;
+    }
+    return tabs.first;
+  }
+}
+
+/// 벡터 구도 + 사진 프리셋 + 탭.
 /// 사진은 서버 목록을 우선 사용하고, 실패하거나 비어 있으면 앱 번들로 대체.
-final presetsProvider = FutureProvider<List<Preset>>((ref) async {
+final presetCatalogProvider = FutureProvider<PresetCatalog>((ref) async {
   final repository = ref.watch(presetRepositoryProvider);
   final templates = await repository.loadTemplates();
   final bundled = await repository.loadBundled();
@@ -28,18 +45,29 @@ final presetsProvider = FutureProvider<List<Preset>>((ref) async {
           : PresetRepository.parse(raw);
       if (remote.isNotEmpty) {
         final ids = {for (final t in templates) t.id};
-        return PresetRepository.merge(templates, [
-          // 구도 사진이 아직 등록되지 않은 서버면 번들 사진으로
-          if (!remote.any((p) => ids.contains(p.id))) ...bundled,
-          for (final p in remote) p.withBundledPhoto(bundled),
-        ], hidden: PresetRepository.parseHidden(raw!));
+        return PresetCatalog(
+          PresetRepository.parseTabs(raw!),
+          PresetRepository.merge(templates, [
+            // 구도 사진이 아직 등록되지 않은 서버면 번들 사진으로
+            if (!remote.any((p) => ids.contains(p.id))) ...bundled,
+            for (final p in remote) p.withBundledPhoto(bundled),
+          ], hidden: PresetRepository.parseHidden(raw)),
+        );
       }
     } on Object catch (e) {
       debugPrint('[Preset] 서버 목록 실패, 번들 사용: $e');
     }
   }
-  return PresetRepository.merge(templates, bundled);
+  return PresetCatalog(
+    PresetCategory.values,
+    PresetRepository.merge(templates, bundled),
+  );
 });
+
+/// 프리셋만 (탭 구분 없이)
+final presetsProvider = FutureProvider<List<Preset>>(
+  (ref) async => (await ref.watch(presetCatalogProvider.future)).presets,
+);
 
 /// 시트에서 고른 프리셋 (반전 전 원본). null이면 가이드 없음.
 final selectedPresetProvider =

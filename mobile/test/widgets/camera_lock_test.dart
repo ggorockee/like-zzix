@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likezzix/models/attitude.dart';
 import 'package:likezzix/providers/attitude_providers.dart';
 import 'package:likezzix/providers/camera_providers.dart';
+import 'package:likezzix/models/preset.dart';
 import 'package:likezzix/providers/preset_providers.dart';
 import 'package:likezzix/providers/shooting_providers.dart';
 import 'package:likezzix/screens/camera_screen.dart';
@@ -28,7 +29,9 @@ void main() {
     addTearDown(tester.view.reset);
     final container = ProviderContainer(
       overrides: [
-        presetsProvider.overrideWith((ref) async => templates),
+        presetCatalogProvider.overrideWith(
+          (ref) async => PresetCatalog(PresetCategory.values, templates),
+        ),
         availableCamerasProvider.overrideWith((ref) async => const []),
         attitudeProvider.overrideWith(
           (ref) => attitude ?? Stream.value(const Attitude(0, 0)),

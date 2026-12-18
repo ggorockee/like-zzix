@@ -38,9 +38,8 @@ class PresetBottomSheet extends ConsumerStatefulWidget {
 }
 
 class _PresetBottomSheetState extends ConsumerState<PresetBottomSheet> {
-  /// 지금 고른 구도가 있으면 그 탭부터 보여 준다.
-  late PresetCategory _category =
-      ref.read(selectedPresetProvider)?.category ?? PresetCategory.basic;
+  /// 지금 고른 탭 id. null이면 지금 고른 구도의 탭(없으면 첫 탭)부터 보여 준다.
+  String? _tabId;
   NativeAd? _nativeAd;
 
   @override
@@ -70,8 +69,15 @@ class _PresetBottomSheetState extends ConsumerState<PresetBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final presets = ref.watch(presetsProvider);
+    final catalog = ref.watch(presetCatalogProvider);
     final selected = ref.watch(selectedPresetProvider);
+    final tabs = catalog.value?.tabs ?? PresetCategory.values;
+    final tab = tabs.firstWhere(
+      (t) => t.id == _tabId,
+      orElse: () =>
+          (selected == null ? null : catalog.value?.tabOf(selected)) ??
+          tabs.first,
+    );
 
     return DraggableScrollableSheet(
       expand: false,
@@ -82,17 +88,18 @@ class _PresetBottomSheetState extends ConsumerState<PresetBottomSheet> {
         children: [
           const _Handle(),
           _CategoryTabs(
-            selected: _category,
-            onSelected: (c) => setState(() => _category = c),
+            tabs: tabs,
+            selected: tab,
+            onSelected: (c) => setState(() => _tabId = c.id),
           ),
           Expanded(
-            child: presets.when(
+            child: catalog.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => const Center(child: Text('구도를 불러오지 못했어요')),
               data: (all) {
                 final items = [
-                  for (final p in all)
-                    if (p.category == _category) p,
+                  for (final p in all.presets)
+                    if (all.tabOf(p) == tab) p,
                 ];
                 final ad = _nativeAd;
                 // 카드 4장 뒤(모자라면 끝)에 광고 한 줄
@@ -170,54 +177,66 @@ class _Handle extends StatelessWidget {
 }
 
 class _CategoryTabs extends StatelessWidget {
-  const _CategoryTabs({required this.selected, required this.onSelected});
+  const _CategoryTabs({
+    required this.tabs,
+    required this.selected,
+    required this.onSelected,
+  });
 
+  /// 이 개수까지는 화면 폭을 나눠 쓰고, 넘으면 가로로 밀어 본다
+  static const fitCount = 4;
+
+  final List<PresetCategory> tabs;
   final PresetCategory selected;
   final ValueChanged<PresetCategory> onSelected;
 
+  Widget _tab(PresetCategory c, {required bool fit}) => Semantics(
+    selected: c == selected,
+    button: true,
+    child: InkWell(
+      onTap: () => onSelected(c),
+      child: Container(
+        height: 44,
+        alignment: Alignment.center,
+        padding: fit ? null : const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: c == selected ? AppTheme.coral : Colors.transparent,
+              width: 3,
+            ),
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            c.label,
+            style: TextStyle(
+              color: c == selected ? AppTheme.white : AppTheme.whiteMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          for (final c in PresetCategory.values)
-            Expanded(
-              child: Semantics(
-                selected: c == selected,
-                button: true,
-                child: InkWell(
-                  onTap: () => onSelected(c),
-                  child: Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: c == selected
-                              ? AppTheme.coral
-                              : Colors.transparent,
-                          width: 3,
-                        ),
-                      ),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        c.label,
-                        style: TextStyle(
-                          color: c == selected
-                              ? AppTheme.white
-                              : AppTheme.whiteMuted,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+    if (tabs.length <= fitCount) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [for (final c in tabs) Expanded(child: _tab(c, fit: true))],
+        ),
+      );
+    }
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        children: [for (final c in tabs) _tab(c, fit: false)],
       ),
     );
   }

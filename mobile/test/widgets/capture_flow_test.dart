@@ -13,6 +13,7 @@ import 'package:likezzix/providers/ad_providers.dart';
 import 'package:likezzix/providers/attitude_providers.dart';
 import 'package:likezzix/providers/camera_providers.dart';
 import 'package:likezzix/providers/composition_providers.dart';
+import 'package:likezzix/models/preset.dart';
 import 'package:likezzix/providers/preset_providers.dart';
 import 'package:likezzix/providers/shooting_providers.dart';
 import 'package:likezzix/screens/camera_screen.dart';
@@ -137,7 +138,9 @@ void main() {
     now = DateTime(2026, 11, 25, 22);
     container = ProviderContainer(
       overrides: [
-        presetsProvider.overrideWith((ref) async => templates),
+        presetCatalogProvider.overrideWith(
+          (ref) async => PresetCatalog(PresetCategory.values, templates),
+        ),
         availableCamerasProvider.overrideWith(
           (ref) async => const [
             CameraDescription(

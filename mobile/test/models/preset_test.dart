@@ -37,4 +37,82 @@ void main() {
     expect(presets.single.category, PresetCategory.special);
     expect(presets.single.guide, isEmpty);
   });
+
+  group('관리자에서 사진으로 만든 구도 (composition)', () {
+    Map<String, dynamic> doc(Object? composition) => {
+      'id': 'cafe-drink',
+      'category': 'tab-cafe',
+      'title': '카페 음료 컷',
+      'aspect_ratio': '1:1',
+      'camera': {'pitch_deg': -10},
+      'pose': {
+        'landmarks': [
+          for (var i = 0; i < 33; i++) [0.5, 0.5, 1.0],
+        ],
+      },
+      'composition': composition,
+    };
+
+    test('가이드·인물 자리·각도를 읽어 구도로 판정', () {
+      final p = Preset.fromJson(
+        doc({
+          'elements': [
+            {'type': 'grid', 'cols': 3, 'rows': 3},
+            {
+              'type': 'arrow',
+              'points': [
+                [0.3, 0.48],
+                [0.05, 0.48],
+              ],
+              'label': '시선',
+              'role': 'gaze',
+            },
+          ],
+          'subjects': [
+            {
+              'detect': 'face',
+              'anchor': [0.43, 0.48],
+              'radius': 0.06,
+              'size': [0.1, 0.18],
+              'gaze': 'left',
+            },
+          ],
+          'silhouette': [
+            [
+              [0.4, 0.3],
+              [0.6, 0.3],
+              [0.6, 0.9],
+            ],
+          ],
+          'scene': 'plain',
+          'size_fixed': false,
+          'angle': {
+            'elevation_min': 6,
+            'elevation_max': 14,
+            'roll_tolerance': 3,
+          },
+        }),
+      );
+      expect(p.isTemplate, isTrue);
+      expect(p.template!.subjects, hasLength(1));
+      expect(p.template!.elements, hasLength(2));
+      expect(p.angle.elevationMin, 6);
+      expect(p.angle.elevationMax, 14);
+      expect(p.category.id, 'tab-cafe');
+      expect(p.hasLandmarks, isTrue);
+      // 반전해도 구도가 함께 뒤집힘
+      expect(p.flipped.template, isNotNull);
+    });
+
+    test('구도 정보가 잘못되면 관절 판정 사진 프리셋으로', () {
+      final p = Preset.fromJson(doc({'subjects': []}));
+      expect(p.isTemplate, isFalse);
+      expect(p.hasLandmarks, isTrue);
+      expect(p.angle.elevationMin, closeTo(7, 0.01));
+    });
+
+    test('구도 정보가 없으면 지금처럼', () {
+      expect(Preset.fromJson(doc(null)).isTemplate, isFalse);
+    });
+  });
 }

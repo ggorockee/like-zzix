@@ -3,24 +3,78 @@ import 'package:flutter/foundation.dart';
 import 'angle_spec.dart';
 import 'composition.dart';
 
-/// 구도 목록의 탭. 서버·관리자 콘솔은 옛 카테고리 id(full_body 등)를 그대로 쓴다.
-enum PresetCategory {
-  basic('기본/인물', ['basic', 'full_body']),
-  travel('배경/여행', ['travel', 'cafe']),
-  pose('포즈/느낌', ['pose', 'look_back']),
-  special('특수/2인', ['special', 'side']);
+/// 구도 목록의 탭. 관리자 콘솔 [탭]에서 만들고 서버 목록(`categories`)으로 받는다
+/// (like-zzix `claudedocs/2-설계/2.8`). 처음부터 있던 4개는 서버 id(full_body 등)를 기준으로 하고,
+/// 앱 내장 구도 파일의 옛 id(basic 등)도 같은 탭으로 읽는다.
+@immutable
+class PresetCategory {
+  const PresetCategory(this.id, this.label, [this.aliases = const []]);
 
-  const PresetCategory(this.label, this.ids);
+  /// 서버 탭 한 개 (`{"id": "...", "name": "..."}`). 기본 탭이면 옛 id도 함께 안다.
+  factory PresetCategory.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] as String;
+    final name = json['name'] as String;
+    final builtin = tryParse(id);
+    return PresetCategory(
+      builtin?.id ?? id,
+      name,
+      builtin?.aliases ?? const [],
+    );
+  }
 
+  static const basic = PresetCategory('full_body', '기본/인물', ['basic']);
+  static const travel = PresetCategory('cafe', '배경/여행', ['travel']);
+  static const pose = PresetCategory('look_back', '포즈/느낌', ['pose']);
+  static const special = PresetCategory('side', '특수/2인', ['special']);
+
+  /// 서버 탭 목록을 받지 못했을 때 쓰는 기본 탭
+  static const values = [basic, travel, pose, special];
+
+  final String id;
   final String label;
-  final List<String> ids;
+  final List<String> aliases;
 
+  bool matches(String id) => id == this.id || aliases.contains(id);
+
+  /// 기본 탭 id(옛 id 포함)면 그 탭, 아니면 null
   static PresetCategory? tryParse(String? id) {
+    if (id == null) return null;
     for (final c in values) {
-      if (c.ids.contains(id)) return c;
+      if (c.matches(id)) return c;
     }
     return null;
   }
+
+  /// 프리셋의 탭 id로 만든다. 모르는 id(관리자가 만든 새 탭)도 그대로 둔다.
+  static PresetCategory of(String? id) {
+    if (id == null || id.isEmpty) return basic;
+    return tryParse(id) ?? PresetCategory(id, id);
+  }
+
+  @override
+  bool operator ==(Object other) => other is PresetCategory && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'PresetCategory($id, $label)';
+}
+
+/// 서버 목록 응답의 탭 목록. 없거나 잘못되면 기본 4개.
+List<PresetCategory> parseCategories(Object? json) {
+  final tabs = <PresetCategory>[];
+  if (json is List) {
+    for (final item in json) {
+      try {
+        final tab = PresetCategory.fromJson(item as Map<String, dynamic>);
+        if (!tabs.contains(tab)) tabs.add(tab);
+      } on Object catch (e) {
+        debugPrint('[Preset] 잘못된 탭 건너뜀: $e');
+      }
+    }
+  }
+  return tabs.isEmpty ? PresetCategory.values : tabs;
 }
 
 /// BlazePose 랜드마크 1개. x·y는 프레임 기준 0~1 정규화 (화면 밖은 범위를 벗어날 수 있음).
@@ -99,19 +153,36 @@ class Preset {
     if (landmarks.length != PoseIndex.count) {
       throw FormatException('landmarks must be 33, got ${landmarks.length}');
     }
+    // 관리자 콘솔에서 사진으로 만든 구도: 가이드 선·인물 자리로 판정 (2.8).
+    // 읽지 못하면 관절로 판정하는 사진 프리셋으로 둔다.
+    CompositionTemplate? template;
+    AngleSpec? angle;
+    if (json['composition'] case final Map<String, dynamic> composition) {
+      try {
+        template = CompositionTemplate.fromJson(composition);
+        if (composition['angle'] case final Map<String, dynamic> a) {
+          angle = AngleSpec.fromJson(a);
+        }
+      } on Object catch (e) {
+        debugPrint('[Preset] ${json['id']} 구도 정보 무시: $e');
+        template = null;
+        angle = null;
+      }
+    }
     return Preset(
       id: json['id'] as String,
-      category:
-          PresetCategory.tryParse(json['category'] as String?) ??
-          PresetCategory.basic,
+      category: PresetCategory.of(json['category'] as String?),
       title: json['title'] as String,
       tip: json['tip'] as String? ?? '',
       aspectRatio: _parseAspectRatio(json['aspect_ratio'] as String?),
-      angle: AngleSpec.target(
-        pitchDeg: (camera['pitch_deg'] as num?)?.toDouble() ?? 0,
-        rollDeg: (camera['roll_deg'] as num?)?.toDouble() ?? 0,
-      ),
+      angle:
+          angle ??
+          AngleSpec.target(
+            pitchDeg: (camera['pitch_deg'] as num?)?.toDouble() ?? 0,
+            rollDeg: (camera['roll_deg'] as num?)?.toDouble() ?? 0,
+          ),
       landmarks: landmarks,
+      template: template,
       sortOrder: (json['sort_order'] as num?)?.toInt() ?? 0,
       guide: [
         for (final step in json['guide'] as List<dynamic>? ?? const [])
@@ -126,9 +197,7 @@ class Preset {
   factory Preset.fromTemplateJson(Map<String, dynamic> json, int order) =>
       Preset(
         id: json['id'] as String,
-        category:
-            PresetCategory.tryParse(json['category'] as String?) ??
-            PresetCategory.basic,
+        category: PresetCategory.of(json['category'] as String?),
         title: json['title'] as String,
         tip: json['tip'] as String? ?? '',
         aspectRatio: 3 / 4,
@@ -178,7 +247,8 @@ class Preset {
   /// 벡터 구도에 [doc](관리자 콘솔 또는 번들)의 글·사진을 입힌다. 판정용 구도는 그대로.
   Preset withContent(Preset doc) => Preset(
     id: id,
-    category: category,
+    // 관리자가 탭을 옮길 수 있으므로 탭은 관리자 문서를 따른다
+    category: doc.category,
     title: doc.title,
     tip: doc.tip.isEmpty ? tip : doc.tip,
     aspectRatio: doc.aspectRatio,
