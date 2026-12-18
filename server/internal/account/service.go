@@ -110,6 +110,10 @@ func (s *Service) SocialLogin(ctx context.Context, provider, token, name string)
 	u, err := s.Store.GetUserByIdentity(ctx, provider, c.Subject)
 	switch {
 	case err == nil:
+		u, res.Linked, err = s.refresh(ctx, u, c)
+		if err != nil {
+			return Result{}, err
+		}
 	case !errors.Is(err, store.ErrNotFound):
 		return Result{}, err
 	default:
@@ -119,6 +123,47 @@ func (s *Service) SocialLogin(ctx context.Context, provider, token, name string)
 		}
 	}
 	return s.login(ctx, u, res)
+}
+
+// refresh fills what an earlier login could not get. A provider may start giving a
+// verified email later (Kakao before the app could request it): when another
+// account already has that email, the identity moves there (and the empty
+// account it created is removed), otherwise the email and name are filled in.
+func (s *Service) refresh(ctx context.Context, u store.User, c Claims) (store.User, bool, error) {
+	if u.Email == "" && c.Email != "" {
+		other, err := s.Store.GetUserByEmail(ctx, c.Email)
+		switch {
+		case err == nil && other.ID != u.ID:
+			if err := s.Store.MoveIdentity(ctx, c.Provider, c.Subject, other.ID, c.Email); err != nil {
+				return store.User{}, false, err
+			}
+			s.dropIfEmpty(ctx, u)
+			return other, true, nil
+		case err != nil && !errors.Is(err, store.ErrNotFound):
+			return store.User{}, false, err
+		}
+	}
+	if (u.Email == "" && c.Email != "") || (u.DisplayName == "" && c.Name != "") {
+		if err := s.Store.FillProfile(ctx, u.ID, c.Email, c.Name); err != nil && !errors.Is(err, store.ErrExists) {
+			return store.User{}, false, err
+		}
+		if fresh, err := s.Store.GetUser(ctx, u.ID); err == nil {
+			u = fresh
+		}
+	}
+	return u, false, nil
+}
+
+// dropIfEmpty deletes an account that has nothing left: no login method, no
+// password and no staff role. Failure only leaves an unused row behind.
+func (s *Service) dropIfEmpty(ctx context.Context, u store.User) {
+	if u.PasswordHash != "" || u.Role != store.RoleMember {
+		return
+	}
+	if ids, err := s.Store.ListIdentities(ctx, u.ID); err != nil || len(ids) > 0 {
+		return
+	}
+	_ = s.Store.DeleteUser(ctx, u.ID)
 }
 
 // attach links the identity to the account with the same verified email, or creates one.

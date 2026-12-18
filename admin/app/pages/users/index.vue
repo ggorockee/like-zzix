@@ -88,7 +88,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
     >
       <template #user-cell="{ row }">
         <div class="font-medium">
-          {{ row.original.email || '(이메일 없음)' }}
+          {{ row.original.email || `(이메일 없음 · ${loginMethods(row.original).join(', ') || '로그인 방법 없음'})` }}
         </div>
         <div class="text-xs text-muted">
           {{ row.original.display_name || '이름 없음' }} · #{{ row.original.id }}

@@ -117,6 +117,41 @@ func (m *Memory) AddIdentity(_ context.Context, userID int64, id Identity) error
 	return nil
 }
 
+func (m *Memory) MoveIdentity(_ context.Context, provider, subject string, userID int64, email string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.acc()
+	k := idKey(provider, subject)
+	i, ok := a.identities[k]
+	if _, has := a.users[userID]; !ok || !has {
+		return ErrNotFound
+	}
+	i.userID = userID
+	i.Email = strings.ToLower(email)
+	a.identities[k] = i
+	return nil
+}
+
+func (m *Memory) FillProfile(_ context.Context, userID int64, email, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.acc().users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	email = strings.ToLower(email)
+	if u.Email == "" && email != "" {
+		if other := m.userByEmail(email); other != nil && other.ID != userID {
+			return ErrExists
+		}
+		u.Email = email
+	}
+	if u.DisplayName == "" {
+		u.DisplayName = name
+	}
+	return nil
+}
+
 func (m *Memory) ListIdentities(_ context.Context, userID int64) ([]Identity, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
