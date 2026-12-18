@@ -28,7 +28,10 @@ enum AppEvent {
   adLoadFailed('ad_load_failed'),
   sizeMatched('size_matched'),
   zoomHintUsed('zoom_hint_used'),
-  whatsNewShown('whats_new_shown');
+  whatsNewShown('whats_new_shown'),
+  filterSelected('filter_selected'),
+  filterPhotoSaved('filter_photo_saved'),
+  filterFailed('filter_failed');
 
   const AppEvent(this.wireName);
 

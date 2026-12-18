@@ -17,8 +17,11 @@ import androidx.camera.core.ResolutionInfo;
 import androidx.camera.core.SurfaceRequest;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import io.flutter.view.TextureRegistry;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.Executors;
 
 /**
@@ -29,6 +32,9 @@ import java.util.concurrent.Executors;
 class PreviewProxyApi extends PigeonApiPreview {
   // Stores the SurfaceProducer when it is used as a SurfaceProvider for a Preview.
   private final Map<Preview, TextureRegistry.SurfaceProducer> surfaceProducers = new HashMap<>();
+
+  // [LikeZZIX] 색감 필터 GL 렌더러를 거치는 미리보기. 열 때 정하고 닫을 때까지 바꾸지 않는다.
+  private final Set<Preview> effectPreviews = Collections.newSetFromMap(new WeakHashMap<>());
 
   PreviewProxyApi(@NonNull ProxyApiRegistrar pigeonRegistrar) {
     super(pigeonRegistrar);
@@ -71,8 +77,17 @@ class PreviewProxyApi extends PigeonApiPreview {
       @NonNull Preview pigeonInstance, @NonNull SystemServicesManager systemServicesManager) {
     final TextureRegistry.SurfaceProducer surfaceProducer =
         getPigeonRegistrar().getTextureRegistry().createSurfaceProducer();
+    // [LikeZZIX] 끄기 스위치가 켜져 있으면 GL 렌더러를 거친다
+    final boolean useEffect = LikeZzixEffect.isEnabled();
+    if (useEffect) {
+      effectPreviews.add(pigeonInstance);
+    } else {
+      effectPreviews.remove(pigeonInstance);
+    }
     final Preview.SurfaceProvider surfaceProvider =
-        createSurfaceProvider(surfaceProducer, systemServicesManager);
+        useEffect
+            ? createEffectSurfaceProvider(surfaceProducer, systemServicesManager)
+            : createSurfaceProvider(surfaceProducer, systemServicesManager);
 
     pigeonInstance.setSurfaceProvider(surfaceProvider);
     surfaceProducers.put(pigeonInstance, surfaceProducer);
@@ -96,6 +111,8 @@ class PreviewProxyApi extends PigeonApiPreview {
   public boolean surfaceProducerHandlesCropAndRotation(@NonNull Preview pigeonInstance) {
     final TextureRegistry.SurfaceProducer surfaceProducer = surfaceProducers.get(pigeonInstance);
     if (surfaceProducer != null) {
+      // [LikeZZIX] GL 렌더러는 카메라 버퍼의 원래 픽셀 배치로 그리므로 Dart 회전 위젯이 돌려야 한다
+      if (effectPreviews.contains(pigeonInstance)) return false;
       return surfaceProducer.handlesCropAndRotation();
     }
     throw new IllegalStateException(
@@ -161,6 +178,56 @@ class PreviewProxyApi extends PigeonApiPreview {
               case SurfaceRequest.Result.RESULT_INVALID_SURFACE: // Intentional fall through.
               default:
                 systemServicesManager.onCameraError(getProvideSurfaceErrorDescription(resultCode));
+            }
+          });
+    };
+  }
+
+  /**
+   * [LikeZZIX] 카메라 → GL 렌더러(색감 필터) → Flutter Surface. 렌더러를 만들지 못하면 효과 없이 바로 연결한다.
+   */
+  @NonNull
+  Preview.SurfaceProvider createEffectSurfaceProvider(
+      @NonNull TextureRegistry.SurfaceProducer surfaceProducer,
+      @NonNull SystemServicesManager systemServicesManager) {
+    final Preview.SurfaceProvider direct =
+        createSurfaceProvider(surfaceProducer, systemServicesManager);
+    return request -> {
+      final int width = request.getResolution().getWidth();
+      final int height = request.getResolution().getHeight();
+      surfaceProducer.setSize(width, height);
+      final Surface flutterSurface = surfaceProducer.getForcedNewSurface();
+      final LikeZzixPreviewRenderer renderer;
+      try {
+        renderer = LikeZzixPreviewRenderer.create(width, height, flutterSurface);
+      } catch (RuntimeException e) {
+        LikeZzixEffect.reportFailure("preview_setup", e);
+        flutterSurface.release();
+        direct.onSurfaceRequested(request);
+        return;
+      }
+      surfaceProducer.setCallback(
+          new TextureRegistry.SurfaceProducer.Callback() {
+            @Override
+            public void onSurfaceAvailable() {
+              // 새 Surface 는 SurfaceRequest 를 다시 받을 때 만든다
+            }
+
+            @Override
+            public void onSurfaceCleanup() {
+              renderer.detachOutput();
+              request.invalidate();
+            }
+          });
+      request.provideSurface(
+          renderer.inputSurface(),
+          Executors.newSingleThreadExecutor(),
+          (result) -> {
+            // 카메라가 입력 Surface 를 다 썼다: 렌더러가 출력 Surface 까지 놓는다
+            renderer.release();
+            final int resultCode = result.getResultCode();
+            if (resultCode == SurfaceRequest.Result.RESULT_INVALID_SURFACE) {
+              systemServicesManager.onCameraError(getProvideSurfaceErrorDescription(resultCode));
             }
           });
     };

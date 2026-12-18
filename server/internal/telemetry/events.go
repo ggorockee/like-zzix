@@ -26,6 +26,9 @@ var AllowedEvents = map[string]bool{
 	"size_matched":             true, // "지금 크기로" (앞뒤로 못 움직일 때 목표 크기 변경, 1.1.0+)
 	"zoom_hint_used":           true, // 거리 안내 대신 나온 "N배로" 줌 버튼 사용 (1.1.0+)
 	"whats_new_shown":          true, // 업데이트 후 "새로워진 점" 카드 (1.1.0+)
+	"filter_selected":          true, // 카메라 색감 필터 바꿈 (1.1.0 다음 버전부터)
+	"filter_photo_saved":       true, // 색감 필터를 입혀 저장 성공 (1.1.0 다음 버전부터)
+	"filter_failed":            true, // 색감 필터 처리 실패: 미리보기 준비·그리기, 사진 (사진은 필터 없이 저장됨, 1.1.0 다음 버전부터)
 }
 
 // PresetEvents may carry a "preset" field and are also counted per preset.
