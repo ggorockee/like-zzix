@@ -71,6 +71,18 @@ class PresetRepository {
     return parse(raw);
   }
 
+  /// 목록 응답의 `categories`: 앱에 보이는 탭 (순서대로). 없으면 기본 4개.
+  static List<PresetCategory> parseTabs(String raw) {
+    try {
+      return parseCategories(
+        (jsonDecode(raw) as Map<String, dynamic>)['categories'],
+      );
+    } on Object catch (e) {
+      debugPrint('[Preset] categories 파싱 실패: $e');
+      return PresetCategory.values;
+    }
+  }
+
   /// 목록 응답의 `hidden`: 관리자가 비공개로 바꾼 앱 내장 구도 id (없으면 빈 집합).
   static Set<String> parseHidden(String raw) {
     try {

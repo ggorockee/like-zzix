@@ -24,12 +24,20 @@ void main() {
       if (p.category == c) p,
   ];
 
-  Future<ProviderContainer> pumpSheet(WidgetTester tester) async {
+  Future<ProviderContainer> pumpSheet(
+    WidgetTester tester, {
+    PresetCatalog? catalog,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final container = ProviderContainer(
-      overrides: [presetsProvider.overrideWith((ref) async => presets)],
+      overrides: [
+        presetCatalogProvider.overrideWith(
+          (ref) async =>
+              catalog ?? PresetCatalog(PresetCategory.values, presets),
+        ),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -114,5 +122,80 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpSheet(tester);
     expect(tester.takeException(), isNull);
+  });
+
+  group('관리자에서 만든 탭 (서버 categories)', () {
+    // 서버 응답 모양: 기본 탭 이름 변경 + 새 탭 2개, 앱 내장 구도 하나를 새 탭으로 옮김
+    const tabsJson = [
+      {'id': 'full_body', 'name': '인물'},
+      {'id': 'cafe', 'name': '배경/여행'},
+      {'id': 'look_back', 'name': '포즈/느낌'},
+      {'id': 'side', 'name': '특수/2인'},
+      {'id': 'tab-cafe', 'name': '카페'},
+      {'id': 'tab-beach', 'name': '바다'},
+    ];
+    final tabs = parseCategories(tabsJson);
+
+    test('기본 탭은 옛 id로도 찾고, 새 탭은 그대로', () {
+      expect(tabs.length, 6);
+      expect(tabs.first, PresetCategory.basic);
+      expect(tabs.first.label, '인물');
+      expect(tabs.first.matches('basic'), isTrue);
+      expect(tabs[4].id, 'tab-cafe');
+      expect(parseCategories(null), PresetCategory.values);
+      expect(parseCategories('잘못됨'), PresetCategory.values);
+    });
+
+    testWidgets('새 탭이 보이고 그 탭의 구도만, 모르는 탭은 첫 탭에', (tester) async {
+      final moved = presets.firstWhere((p) => p.id == 'cmp-center');
+      final cafePreset = moved.withContent(
+        Preset.fromJson({
+          'id': 'cmp-center',
+          'category': 'tab-cafe',
+          'title': '카페 가운데',
+          'pose': {
+            'landmarks': [
+              for (var i = 0; i < 33; i++) [0.5, 0.5, 1.0],
+            ],
+          },
+        }),
+      );
+      final orphan = Preset.fromJson({
+        'id': 'orphan',
+        'category': 'tab-deleted',
+        'title': '지운 탭',
+        'pose': {
+          'landmarks': [
+            for (var i = 0; i < 33; i++) [0.5, 0.5, 1.0],
+          ],
+        },
+      });
+      // 목록이 길면 아래 카드는 그려지지 않으므로 맨 앞에 둔다
+      final list = [
+        orphan,
+        for (final p in presets)
+          if (p.id != 'cmp-center') p,
+        cafePreset,
+      ];
+      await pumpSheet(tester, catalog: PresetCatalog(tabs, list));
+      expect(find.text('인물'), findsOneWidget);
+      // 탭이 많으면 가로로 밀어서 본다
+      await tester.drag(find.text('특수/2인'), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('카페'));
+      await tester.pumpAndSettle();
+      final shown = tester
+          .widgetList<CompositionCard>(find.byType(CompositionCard))
+          .map((w) => w.preset.id)
+          .toList();
+      expect(shown, ['cmp-center']);
+
+      await tester.drag(find.text('카페'), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('인물'));
+      await tester.pumpAndSettle();
+      expect(card('orphan'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

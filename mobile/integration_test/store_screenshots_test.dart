@@ -50,7 +50,9 @@ void main() {
           ref.onDispose(router.dispose);
           return router;
         }),
-        presetsProvider.overrideWith((ref) async => presets),
+        presetCatalogProvider.overrideWith(
+          (ref) async => PresetCatalog(PresetCategory.values, presets),
+        ),
         availableCamerasProvider.overrideWith((ref) async => const []),
         visionClockProvider.overrideWithValue(() => now),
         attitudeProvider.overrideWith((ref) {
