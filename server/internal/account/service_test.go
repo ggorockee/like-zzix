@@ -236,3 +236,39 @@ func TestSessionsAndAdFree(t *testing.T) {
 		t.Fatal("deleted account must be recreated as new")
 	}
 }
+
+// 이메일 없이 먼저 만들어진 카카오 계정이 나중에 이메일을 받으면:
+// 같은 이메일 계정(스태프 등)이 있으면 그쪽으로 옮기고 빈 계정은 지우며, 없으면 이메일을 채운다
+func TestKakaoEmailLaterMovesToExistingAccount(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	g, _ := e.svc.SocialLogin(ctx, "google", "g1|staff@example.com", "")
+	if err := e.svc.Store.SetRole(ctx, g.User.ID, store.RoleStaff); err != nil {
+		t.Fatal(err)
+	}
+	old, err := e.svc.SocialLogin(ctx, "kakao", "777|", "")
+	if err != nil || !old.Created || old.User.Email != "" {
+		t.Fatalf("kakao without email: %+v %v", old, err)
+	}
+	r, err := e.svc.SocialLogin(ctx, "kakao", "777|staff@example.com", "")
+	if err != nil || !r.Linked || r.User.ID != g.User.ID || r.User.Role != store.RoleStaff {
+		t.Fatalf("moved: %+v %v", r, err)
+	}
+	if _, err := e.svc.Store.GetUser(ctx, old.User.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("empty account should be removed: %v", err)
+	}
+	again, err := e.svc.SocialLogin(ctx, "kakao", "777|staff@example.com", "")
+	if err != nil || again.Linked || again.User.ID != g.User.ID {
+		t.Fatalf("again: %+v %v", again, err)
+	}
+}
+
+func TestKakaoEmailLaterFillsOwnAccount(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	old, _ := e.svc.SocialLogin(ctx, "kakao", "888|", "")
+	r, err := e.svc.SocialLogin(ctx, "kakao", "888|new@example.com", "카카오")
+	if err != nil || r.Linked || r.User.ID != old.User.ID || r.User.Email != "new@example.com" || r.User.DisplayName != "카카오" {
+		t.Fatalf("filled: %+v %v", r, err)
+	}
+}

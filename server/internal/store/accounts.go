@@ -69,6 +69,12 @@ type Accounts interface {
 	CreateUser(ctx context.Context, u User, id *Identity) (User, error)
 	// AddIdentity links a social login; ErrExists when it already belongs to someone.
 	AddIdentity(ctx context.Context, userID int64, id Identity) error
+	// MoveIdentity attaches an existing login identity to another user and
+	// updates the email the provider gave for it.
+	MoveIdentity(ctx context.Context, provider, subject string, userID int64, email string) error
+	// FillProfile sets the email (only when the user has none) and the display
+	// name (only when empty). ErrExists when the email belongs to someone else.
+	FillProfile(ctx context.Context, userID int64, email, name string) error
 	ListIdentities(ctx context.Context, userID int64) ([]Identity, error)
 	SetPassword(ctx context.Context, userID int64, hash string) error
 	SetRole(ctx context.Context, userID int64, role string) error

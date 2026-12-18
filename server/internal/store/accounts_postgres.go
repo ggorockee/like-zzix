@@ -90,6 +90,22 @@ func (p *Postgres) AddIdentity(ctx context.Context, userID int64, id Identity) e
 	return err
 }
 
+func (p *Postgres) MoveIdentity(ctx context.Context, provider, subject string, userID int64, email string) error {
+	return expectOne(p.pool.Exec(ctx, `UPDATE user_identities SET user_id = $3, email = $4 WHERE provider = $1 AND subject = $2`,
+		provider, subject, userID, strings.ToLower(email)))
+}
+
+func (p *Postgres) FillProfile(ctx context.Context, userID int64, email, name string) error {
+	_, err := p.pool.Exec(ctx, `UPDATE users SET
+		email = CASE WHEN email IS NULL AND $2 <> '' THEN $2 ELSE email END,
+		display_name = CASE WHEN display_name = '' THEN $3 ELSE display_name END
+		WHERE id = $1`, userID, strings.ToLower(email), name)
+	if isUnique(err) {
+		return ErrExists
+	}
+	return err
+}
+
 func (p *Postgres) ListIdentities(ctx context.Context, userID int64) ([]Identity, error) {
 	rows, err := p.pool.Query(ctx,
 		`SELECT provider, subject, email FROM user_identities WHERE user_id = $1 ORDER BY created_at`, userID)
