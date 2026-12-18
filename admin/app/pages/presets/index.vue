@@ -1,20 +1,30 @@
 <script setup lang="ts">
 import type { AdminConfig } from '~/composables/useAuth'
 import type { PresetRow } from '~/utils/preset'
-import { appVisibility, CATEGORY_LABELS } from '~/utils/preset'
+import { appVisibility } from '~/utils/preset'
 
 const { api, adminImageUrl } = useApi()
 const toast = useToast()
+const { labels: categoryLabels, categories } = useCategories()
+const route = useRoute()
+const router = useRouter()
+// 탭으로 거르기 (?tab=id, 탭 화면의 구도 수에서 들어옴)
+const tab = computed({
+  get: () => (typeof route.query.tab === 'string' ? route.query.tab : 'all'),
+  set: v => router.replace({ query: v === 'all' ? {} : { tab: v } })
+})
+const tabItems = computed(() => [{ value: 'all', label: '모든 탭' }, ...categories.value.map(c => ({ value: c.id, label: c.visible ? c.name : `${c.name} (숨김)` }))])
 
 const { data, refresh, status, error } = await useAsyncData('admin-presets', () =>
   api<{ items: PresetRow[] }>('/admin/v1/presets')
 )
 const { data: config } = await useAsyncData('admin-config', () => api<AdminConfig>('/admin/v1/config'))
 const templates = computed(() => config.value?.templates ?? [])
-const rows = computed(() => data.value?.items ?? [])
+const allRows = computed(() => data.value?.items ?? [])
+const rows = computed(() => tab.value === 'all' ? allRows.value : allRows.value.filter(r => r.doc.category === tab.value))
 const visibility = (row: PresetRow) => appVisibility(row, templates.value)
 const visibleCount = computed(() => rows.value.filter(r => visibility(r).visible).length)
-const legacyCount = computed(() => rows.value.filter(r => visibility(r).kind === 'photo' && !visibility(r).visible).length)
+const legacyCount = computed(() => rows.value.filter(r => visibility(r).kindLabel === '사진 프리셋' && !visibility(r).visible).length)
 
 const columns = [
   // 휴대폰에서는 사진·이름·공개·편집만 보이게 (나머지는 sm 이상)
@@ -65,11 +75,19 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
           앱에 내장된 구도 {{ templates.length }}개는 모두 여기서 관리합니다.
         </p>
       </div>
-      <UButton
-        icon="i-lucide-plus"
-        label="새 프리셋"
-        to="/presets/new"
-      />
+      <div class="flex flex-wrap gap-2">
+        <USelect
+          v-model="tab"
+          :items="tabItems"
+          class="w-44"
+          aria-label="탭으로 거르기"
+        />
+        <UButton
+          icon="i-lucide-plus"
+          label="새 프리셋"
+          :to="tab === 'all' ? '/presets/new' : `/presets/new?tab=${tab}`"
+        />
+      </div>
     </div>
 
     <UAlert
@@ -136,7 +154,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
         <UBadge
           color="neutral"
           variant="subtle"
-          :label="CATEGORY_LABELS[row.original.doc.category] ?? row.original.doc.category"
+          :label="categoryLabels[row.original.doc.category] ?? row.original.doc.category"
         />
       </template>
       <template #status-cell="{ row }">
