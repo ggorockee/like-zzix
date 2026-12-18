@@ -20,7 +20,7 @@ let package = Package(
   targets: [
     .target(
       name: "camera_avfoundation",
-      // [LikeZZIX] 얼굴 선 보정용 MediaPipe Face Landmarker
+      // [LikeZZIX] 뷰티용 MediaPipe (Face Landmarker 얼굴 점 + Image Segmenter 피부 영역)
       dependencies: ["MediaPipeTasksVision", "MediaPipeTasksCommonBinary"],
       path: "Sources/camera_avfoundation",
       resources: [

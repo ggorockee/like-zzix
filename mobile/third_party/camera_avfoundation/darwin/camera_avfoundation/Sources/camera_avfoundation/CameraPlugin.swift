@@ -44,12 +44,14 @@ public final class CameraPlugin: NSObject, FlutterPlugin {
     )
 
     CameraApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
-    // [LikeZZIX] 색감 필터·얼굴 선 채널
+    // [LikeZZIX] 뷰티(피부 보정) 채널
+    func asset(_ name: String) -> String? {
+      Bundle.main.path(forResource: registrar.lookupKey(forAsset: name), ofType: nil)
+    }
     LikeZzixEffect.shared.attach(
       messenger: registrar.messenger(),
-      faceModelPath: Bundle.main.path(
-        forResource: registrar.lookupKey(forAsset: "assets/models/face_landmarker.task"),
-        ofType: nil))
+      faceModelPath: asset("assets/models/face_landmarker.task"),
+      skinModelPath: asset("assets/models/selfie_multiclass_256x256.tflite"))
   }
 
   init(
