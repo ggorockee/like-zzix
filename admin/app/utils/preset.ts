@@ -12,6 +12,8 @@ export interface PresetDoc {
   sort_order: number
   reference_asset?: string
   updated_at?: string
+  /** 관리자에서 사진으로 만든 구도의 판정 정보 (utils/composition.ts) */
+  composition?: import('./composition').Composition
   [key: string]: unknown
 }
 
@@ -27,7 +29,7 @@ export interface PresetRow {
   updated_by: string
 }
 
-// id는 저장된 문서와 호환되도록 그대로 두고, 이름은 앱 탭과 맞춘다
+// 기본 탭 4개 (서버 탭 목록을 불러오기 전에 쓰는 이름). 탭은 관리자 "탭" 화면에서 관리한다
 export const CATEGORY_LABELS: Record<string, string> = {
   full_body: '기본/인물',
   cafe: '배경/여행',
@@ -67,12 +69,12 @@ export function toSaveDoc(doc: PresetDoc): PresetDoc {
   return out
 }
 
-/** 저장 가능 여부 (서버 검증과 같은 기준을 먼저 화면에서 안내) */
-export function validateDoc(doc: PresetDoc, isNew: boolean): string[] {
+/** 저장 가능 여부 (서버 검증과 같은 기준을 먼저 화면에서 안내). categories = 있는 탭 id */
+export function validateDoc(doc: PresetDoc, isNew: boolean, categories: string[] = Object.keys(CATEGORY_LABELS)): string[] {
   const errors: string[] = []
   if (isNew && !ID_PATTERN.test(doc.id)) errors.push('ID는 영문 소문자·숫자·하이픈(-)만 쓸 수 있습니다.')
   if (!doc.title.trim()) errors.push('제목을 입력해 주세요.')
-  if (!CATEGORY_LABELS[doc.category]) errors.push('카테고리를 선택해 주세요.')
+  if (!categories.includes(doc.category)) errors.push('탭(카테고리)을 선택해 주세요.')
   if (doc.pose.landmarks.length !== 33) errors.push('사진을 올려 포즈(관절 33개)를 추출해 주세요.')
   return errors
 }
@@ -100,9 +102,15 @@ export interface AppVisibility {
  * - 그림 구도: 공개면 보임. 비공개는 앱 1.0.1부터 숨김(1.0.0은 앱 내장이라 계속 보임)
  * - 사진 프리셋(cmp- 아님): 공개일 때만 보임. 지금 있는 것은 구도 도입 전 옛 초안
  */
-export function appVisibility(row: Pick<PresetRow, 'id' | 'status'>, templates: AppTemplate[]): AppVisibility {
+export function appVisibility(row: Pick<PresetRow, 'id' | 'status'> & { doc?: Pick<PresetDoc, 'composition'> }, templates: AppTemplate[]): AppVisibility {
   const published = row.status === 'published'
   const tpl = templates.find(t => t.id === row.id)
+  // 관리자에서 사진으로 만든 구도 (가이드 선·인물 자리를 함께 저장)
+  if (!tpl && row.doc?.composition) {
+    return published
+      ? { kind: 'photo', kindLabel: '구도(관리자)', visible: true, label: '앱에 보임', color: 'success', note: '' }
+      : { kind: 'photo', kindLabel: '구도(관리자)', visible: false, label: '비공개', color: 'neutral', note: '' }
+  }
   if (tpl?.has_photo) {
     return published
       ? { kind: 'template-photo', kindLabel: '구도(사진)', visible: true, label: '앱에 보임', color: 'success', note: '' }
