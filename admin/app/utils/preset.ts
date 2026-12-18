@@ -139,3 +139,49 @@ export function appVisibility(row: Pick<PresetRow, 'id' | 'status'> & { doc?: Pi
         note: '구도 방식 도입 전에 만든 사진 프리셋입니다. 비공개라 앱에 나오지 않습니다.'
       }
 }
+
+// 구도 목록 거르기·정렬 (주소 ?tab=&status=&sort= 로 유지)
+export type StatusFilter = 'all' | 'published' | 'draft'
+export type PresetSort = 'order' | 'published' | 'draft' | 'updated' | 'title'
+
+export const STATUS_FILTERS: { value: StatusFilter, label: string }[] = [
+  { value: 'all', label: '공개 상태 전체' },
+  { value: 'published', label: '공개만' },
+  { value: 'draft', label: '비공개만' }
+]
+
+export const PRESET_SORTS: { value: PresetSort, label: string }[] = [
+  { value: 'order', label: '앱 표시 순서' },
+  { value: 'published', label: '공개 먼저' },
+  { value: 'draft', label: '비공개 먼저' },
+  { value: 'updated', label: '최근 수정 순' },
+  { value: 'title', label: '이름 순' }
+]
+
+export const parseStatusFilter = (v: unknown): StatusFilter =>
+  STATUS_FILTERS.some(s => s.value === v) ? v as StatusFilter : 'all'
+export const parsePresetSort = (v: unknown): PresetSort =>
+  PRESET_SORTS.some(s => s.value === v) ? v as PresetSort : 'order'
+
+// 앱과 같은 순서 (서버 ORDER BY sort_order, id)
+const byOrder = (a: PresetRow, b: PresetRow) => a.sort_order - b.sort_order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+export function filterSortPresets(
+  rows: PresetRow[],
+  opts: { tab?: string, status?: StatusFilter, sort?: PresetSort }
+): PresetRow[] {
+  const { tab = 'all', status = 'all', sort = 'order' } = opts
+  const out = rows.filter(r =>
+    (tab === 'all' || r.doc.category === tab)
+    && (status === 'all' || r.status === status))
+  const first = (s: PresetRow['status']) => (a: PresetRow, b: PresetRow) =>
+    Number(b.status === s) - Number(a.status === s) || byOrder(a, b)
+  const cmp: Record<PresetSort, (a: PresetRow, b: PresetRow) => number> = {
+    order: byOrder,
+    published: first('published'),
+    draft: first('draft'),
+    updated: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || byOrder(a, b),
+    title: (a, b) => a.doc.title.localeCompare(b.doc.title, 'ko') || byOrder(a, b)
+  }
+  return [...out].sort(cmp[sort])
+}

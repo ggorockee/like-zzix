@@ -1,18 +1,36 @@
 <script setup lang="ts">
 import type { AdminConfig } from '~/composables/useAuth'
-import type { PresetRow } from '~/utils/preset'
-import { appVisibility } from '~/utils/preset'
+import type { PresetRow, PresetSort, StatusFilter } from '~/utils/preset'
+import { PRESET_SORTS, appVisibility, filterSortPresets, parsePresetSort, parseStatusFilter } from '~/utils/preset'
 
 const { api, adminImageUrl } = useApi()
 const toast = useToast()
 const { labels: categoryLabels, categories } = useCategories()
 const route = useRoute()
 const router = useRouter()
-// 탭으로 거르기 (?tab=id, 탭 화면의 구도 수에서 들어옴)
+// 거르기·정렬은 주소에 남겨 새로고침·편집 후 돌아와도 유지 (?tab=&status=&sort=, 기본값은 주소에서 뺌)
+function setQuery(key: string, value: string, fallback: string) {
+  const query = Object.fromEntries(Object.entries(route.query).filter(([k]) => k !== key))
+  router.replace({ query: value === fallback ? query : { ...query, [key]: value } })
+}
+// 탭으로 거르기 (탭 화면의 구도 수에서 들어옴)
 const tab = computed({
   get: () => (typeof route.query.tab === 'string' ? route.query.tab : 'all'),
-  set: v => router.replace({ query: v === 'all' ? {} : { tab: v } })
+  set: v => setQuery('tab', v, 'all')
 })
+const statusFilter = computed<StatusFilter>({
+  get: () => parseStatusFilter(route.query.status),
+  set: v => setQuery('status', v, 'all')
+})
+const sort = computed<PresetSort>({
+  get: () => parsePresetSort(route.query.sort),
+  set: v => setQuery('sort', v, 'order')
+})
+const filtered = computed(() => statusFilter.value !== 'all' || sort.value !== 'order')
+function resetFilters() {
+  const { status: _s, sort: _o, ...rest } = route.query
+  router.replace({ query: rest })
+}
 const tabItems = computed(() => [{ value: 'all', label: '모든 탭' }, ...categories.value.map(c => ({ value: c.id, label: c.visible ? c.name : `${c.name} (숨김)` }))])
 
 const { data, refresh, status, error } = await useAsyncData('admin-presets', () =>
@@ -21,10 +39,21 @@ const { data, refresh, status, error } = await useAsyncData('admin-presets', () 
 const { data: config } = await useAsyncData('admin-config', () => api<AdminConfig>('/admin/v1/config'))
 const templates = computed(() => config.value?.templates ?? [])
 const allRows = computed(() => data.value?.items ?? [])
-const rows = computed(() => tab.value === 'all' ? allRows.value : allRows.value.filter(r => r.doc.category === tab.value))
+// 탭만 거른 행 (위쪽 개수 안내용) / 공개 상태까지 거르고 정렬한 행 (표)
+const tabRows = computed(() => filterSortPresets(allRows.value, { tab: tab.value }))
+const rows = computed(() => filterSortPresets(allRows.value, { tab: tab.value, status: statusFilter.value, sort: sort.value }))
 const visibility = (row: PresetRow) => appVisibility(row, templates.value)
-const visibleCount = computed(() => rows.value.filter(r => visibility(r).visible).length)
-const legacyCount = computed(() => rows.value.filter(r => visibility(r).kindLabel === '사진 프리셋' && !visibility(r).visible).length)
+const visibleCount = computed(() => tabRows.value.filter(r => visibility(r).visible).length)
+const legacyCount = computed(() => tabRows.value.filter(r => visibility(r).kindLabel === '사진 프리셋' && !visibility(r).visible).length)
+const publishedCount = computed(() => tabRows.value.filter(r => r.status === 'published').length)
+const statusItems = computed(() => [
+  { value: 'all', label: `공개 상태 전체 (${tabRows.value.length})` },
+  { value: 'published', label: `공개만 (${publishedCount.value})` },
+  { value: 'draft', label: `비공개만 (${tabRows.value.length - publishedCount.value})` }
+])
+const emptyText = computed(() => statusFilter.value === 'published'
+  ? '공개된 프리셋이 없습니다.'
+  : statusFilter.value === 'draft' ? '비공개 프리셋이 없습니다.' : '프리셋이 없습니다.')
 
 const columns = [
   // 휴대폰에서는 사진·이름·공개·편집만 보이게 (나머지는 sm 이상)
@@ -71,16 +100,28 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
           구도 프리셋
         </h1>
         <p class="mt-1 text-sm text-muted">
-          전체 {{ rows.length }}개 · 지금 앱에 보이는 것 {{ visibleCount }}개<span v-if="legacyCount"> · 앱에 안 나오는 옛 초안 {{ legacyCount }}개</span>.
+          전체 {{ tabRows.length }}개 · 공개 {{ publishedCount }}개 · 지금 앱에 보이는 것 {{ visibleCount }}개<span v-if="legacyCount"> · 앱에 안 나오는 옛 초안 {{ legacyCount }}개</span>.
           앱에 내장된 구도 {{ templates.length }}개는 모두 여기서 관리합니다.
         </p>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex w-full flex-wrap gap-2 sm:w-auto">
         <USelect
           v-model="tab"
           :items="tabItems"
-          class="w-44"
+          class="w-full sm:w-44"
           aria-label="탭으로 거르기"
+        />
+        <USelect
+          v-model="statusFilter"
+          :items="statusItems"
+          class="w-[calc(50%-0.25rem)] sm:w-48"
+          aria-label="공개·비공개로 거르기"
+        />
+        <USelect
+          v-model="sort"
+          :items="PRESET_SORTS"
+          class="w-[calc(50%-0.25rem)] sm:w-40"
+          aria-label="정렬"
         />
         <UButton
           icon="i-lucide-plus"
@@ -89,6 +130,20 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
         />
       </div>
     </div>
+
+    <p
+      v-if="filtered"
+      class="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted"
+    >
+      {{ rows.length }}개 표시 중<span v-if="sort !== 'order'"> · 앱에서는 '앱 표시 순서'대로 보입니다</span>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="link"
+        label="거르기·정렬 해제"
+        @click="resetFilters"
+      />
+    </p>
 
     <UAlert
       v-if="error"
@@ -102,7 +157,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 
       :data="rows"
       :columns="columns"
       :loading="status === 'pending'"
-      empty="프리셋이 없습니다."
+      :empty="emptyText"
       class="rounded-lg border border-default"
     >
       <template #image-cell="{ row }">
