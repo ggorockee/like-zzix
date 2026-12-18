@@ -10,7 +10,10 @@ import (
 )
 
 // 같은 계약을 Memory와 Postgres(TEST_DATABASE_URL이 있을 때)에 모두 적용한다.
-func TestMemoryContract(t *testing.T) { runContract(t, NewMemory()) }
+func TestMemoryContract(t *testing.T) {
+	runContract(t, NewMemory())
+	runCategoriesContract(t, NewMemory())
+}
 
 func TestPostgresContract(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -33,8 +36,47 @@ func TestPostgresContract(t *testing.T) {
 	if _, err := pg.pool.Exec(ctx, `TRUNCATE presets, admin_sessions, users, user_identities, user_sessions, email_codes`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pg.pool.Exec(ctx, `DELETE FROM categories WHERE id NOT IN ('full_body', 'cafe', 'look_back', 'side')`); err != nil {
+		t.Fatal(err)
+	}
 	runContract(t, pg)
 	runAccountsContract(t, pg)
+	runCategoriesContract(t, pg)
+}
+
+// 탭: 기본 4개로 시작(마이그레이션과 같음), 추가·수정·삭제, 순서는 sort_order 다음 id
+func runCategoriesContract(t *testing.T, s Store) {
+	ctx := context.Background()
+	list, err := s.ListCategories(ctx)
+	if err != nil || len(list) != 4 || list[0].ID != "full_body" || list[0].Name != "기본/인물" || !list[0].Visible {
+		t.Fatalf("builtin tabs: %+v %v", list, err)
+	}
+	if err := s.CreateCategory(ctx, Category{ID: "cafe-space", Name: "카페", SortOrder: 15, Visible: true}, "boss"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateCategory(ctx, Category{ID: "cafe-space", Name: "x"}, "boss"); !errors.Is(err, ErrExists) {
+		t.Fatalf("duplicate: %v", err)
+	}
+	list, _ = s.ListCategories(ctx)
+	if len(list) != 5 || list[1].ID != "cafe-space" || list[1].UpdatedBy != "boss" {
+		t.Fatalf("order: %+v", list)
+	}
+	if err := s.UpdateCategory(ctx, Category{ID: "cafe-space", Name: "카페·디저트", SortOrder: 50, Visible: false}, "boss2"); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = s.ListCategories(ctx)
+	if last := list[len(list)-1]; last.ID != "cafe-space" || last.Name != "카페·디저트" || last.Visible {
+		t.Fatalf("updated: %+v", last)
+	}
+	if err := s.UpdateCategory(ctx, Category{ID: "nope", Name: "x"}, "boss"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update missing: %v", err)
+	}
+	if err := s.DeleteCategory(ctx, "cafe-space"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteCategory(ctx, "cafe-space"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete twice: %v", err)
+	}
 }
 
 func runContract(t *testing.T, s Store) {

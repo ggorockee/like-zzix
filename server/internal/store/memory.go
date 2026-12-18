@@ -16,7 +16,9 @@ type Memory struct {
 	presets  map[string]*memPreset
 	sessions map[string]Session
 	accounts *memAccounts
-	now      func() time.Time
+	// categories starts with BuiltinCategories (like migration 0003)
+	categories map[string]Category
+	now        func() time.Time
 }
 
 type memPreset struct {

@@ -125,7 +125,7 @@ func New(version, commit string) *Metrics {
 	for _, r := range []string{"success", "not_allowed", "invalid_token", "invalid_password", "rate_limited"} {
 		m.adminLogins.WithLabelValues(r)
 	}
-	for _, a := range []string{"create", "update", "delete", "publish", "unpublish", "image"} {
+	for _, a := range []string{"create", "update", "delete", "publish", "unpublish", "image", "category_create", "category_update", "category_delete"} {
 		m.adminChanges.WithLabelValues(a)
 	}
 	for _, r := range []string{"ok", "error"} {

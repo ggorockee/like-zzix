@@ -54,6 +54,7 @@ type Session struct {
 // Store is implemented by Postgres and Memory.
 type Store interface {
 	Ping(ctx context.Context) error
+	Categories
 
 	ListPresets(ctx context.Context, onlyPublished bool) ([]Preset, error)
 	GetPreset(ctx context.Context, id string) (Preset, error)

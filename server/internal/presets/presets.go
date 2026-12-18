@@ -25,13 +25,33 @@ const LandmarkCount = 33
 // Preset mirrors the app's preset schema (2.1-모바일-앱-설계.md section 5). Unknown
 // fields are kept in Extra so the server never drops data the app expects.
 type Preset struct {
-	ID        string          `json:"id"`
-	Category  string          `json:"category"`
-	Title     string          `json:"title"`
-	SortOrder int             `json:"sort_order"`
-	Pose      Pose            `json:"pose"`
-	Outline   [][2]float64    `json:"outline"`
-	Body      json.RawMessage `json:"-"`
+	ID        string       `json:"id"`
+	Category  string       `json:"category"`
+	Title     string       `json:"title"`
+	SortOrder int          `json:"sort_order"`
+	Pose      Pose         `json:"pose"`
+	Outline   [][2]float64 `json:"outline"`
+	// Composition is the judging data of a composition made in the admin console
+	// (guide lines, subject places). Apps that do not know it use the pose.
+	Composition json.RawMessage `json:"composition,omitempty"`
+	Body        json.RawMessage `json:"-"`
+}
+
+// Tab is a category as the app shows it (id + name), in display order.
+type Tab struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// DefaultTabs are the four tabs used when no tab list is given (embedded
+// presets, tests). Their ids are the ones released apps know.
+func DefaultTabs() []Tab {
+	return []Tab{
+		{ID: "full_body", Name: categoryNames["full_body"]},
+		{ID: "cafe", Name: categoryNames["cafe"]},
+		{ID: "look_back", Name: categoryNames["look_back"]},
+		{ID: "side", Name: categoryNames["side"]},
+	}
 }
 
 // Pose holds normalized landmarks: [x, y, likelihood].
@@ -50,6 +70,7 @@ type Category struct {
 type Catalog struct {
 	version string
 	hidden  []string
+	tabs    []Tab
 	items   []Preset
 	byID    map[string]Preset
 	etag    string
@@ -103,12 +124,25 @@ func Build(version string, items []json.RawMessage) (*Catalog, error) {
 // BuildWithHidden also lists ids that exist but are not published ("hidden"), so
 // the app can hide its built-in compositions that the admin unpublished.
 func BuildWithHidden(version string, items []json.RawMessage, hidden []string) (*Catalog, error) {
+	return BuildWithTabs(version, items, hidden, DefaultTabs())
+}
+
+// BuildWithTabs also carries the tab list (admin-managed) in the list response.
+// Every preset must belong to one of the tabs.
+func BuildWithTabs(version string, items []json.RawMessage, hidden []string, tabs []Tab) (*Catalog, error) {
 	if hidden == nil {
 		hidden = []string{}
 	}
-	c := &Catalog{version: version, hidden: hidden, byID: map[string]Preset{}}
+	if tabs == nil {
+		tabs = []Tab{}
+	}
+	known := map[string]bool{}
+	for _, t := range tabs {
+		known[t.ID] = true
+	}
+	c := &Catalog{version: version, hidden: hidden, tabs: tabs, byID: map[string]Preset{}}
 	for i, item := range items {
-		p, err := Validate(item)
+		p, err := ValidateIn(item, known)
 		if err != nil {
 			return nil, fmt.Errorf("presets[%d]: %w", i, err)
 		}
@@ -124,7 +158,7 @@ func BuildWithHidden(version string, items []json.RawMessage, hidden []string) (
 	for i, p := range c.items {
 		bodies[i] = p.Body
 	}
-	list, err := json.Marshal(map[string]any{"version": c.version, "items": bodies, "hidden": c.hidden})
+	list, err := json.Marshal(map[string]any{"version": c.version, "items": bodies, "hidden": c.hidden, "categories": c.tabs})
 	if err != nil {
 		return nil, err
 	}
@@ -134,13 +168,23 @@ func BuildWithHidden(version string, items []json.RawMessage, hidden []string) (
 	return c, nil
 }
 
-// Validate parses one preset document and checks the schema the app relies on.
+// Validate parses one preset document and checks the schema the app relies on
+// (category among the default tabs).
 func Validate(item json.RawMessage) (Preset, error) {
+	known := map[string]bool{}
+	for _, t := range DefaultTabs() {
+		known[t.ID] = true
+	}
+	return ValidateIn(item, known)
+}
+
+// ValidateIn is Validate with the set of existing category ids.
+func ValidateIn(item json.RawMessage, categories map[string]bool) (Preset, error) {
 	var p Preset
 	if err := json.Unmarshal(item, &p); err != nil {
 		return p, err
 	}
-	if err := validate(p); err != nil {
+	if err := validate(p, categories); err != nil {
 		return p, fmt.Errorf("%q: %w", p.ID, err)
 	}
 	p.Body = item
@@ -162,13 +206,13 @@ func CategoryIDs() []string {
 	return ids
 }
 
-func validate(p Preset) error {
+func validate(p Preset, categories map[string]bool) error {
 	switch {
 	case !ValidID(p.ID):
 		return errors.New("id must be a lowercase slug (a-z, 0-9, -)")
 	case p.Title == "":
 		return errors.New("title is required")
-	case categoryNames[p.Category] == "":
+	case !categories[p.Category]:
 		return fmt.Errorf("unknown category %q", p.Category)
 	case len(p.Pose.Landmarks) != LandmarkCount:
 		return fmt.Errorf("landmarks must be %d, got %d", LandmarkCount, len(p.Pose.Landmarks))
@@ -181,6 +225,11 @@ func validate(p Preset) error {
 	for i, o := range p.Outline {
 		if o[0] < 0 || o[0] > 1 || o[1] < 0 || o[1] > 1 {
 			return fmt.Errorf("outline point %d out of [0,1]", i)
+		}
+	}
+	if len(p.Composition) > 0 && string(p.Composition) != "null" {
+		if err := ValidateComposition(p.Composition); err != nil {
+			return fmt.Errorf("composition: %w", err)
 		}
 	}
 	return nil
@@ -216,19 +265,20 @@ func (c *Catalog) IDs() []string {
 	return ids
 }
 
-// Categories lists categories that have at least one preset, in display order.
+// Categories lists categories that have at least one preset, in tab order.
 func (c *Catalog) Categories() []Category {
 	counts := map[string]int{}
-	var order []string
 	for _, p := range c.items {
-		if counts[p.Category] == 0 {
-			order = append(order, p.Category)
-		}
 		counts[p.Category]++
 	}
-	out := make([]Category, len(order))
-	for i, id := range order {
-		out[i] = Category{ID: id, Name: categoryNames[id], Count: counts[id]}
+	out := []Category{}
+	for _, t := range c.tabs {
+		if counts[t.ID] > 0 {
+			out = append(out, Category{ID: t.ID, Name: t.Name, Count: counts[t.ID]})
+		}
 	}
 	return out
 }
+
+// Tabs lists the tabs sent to the app (including empty ones).
+func (c *Catalog) Tabs() []Tab { return c.tabs }
