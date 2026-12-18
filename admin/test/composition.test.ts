@@ -3,9 +3,13 @@ import { describe, expect, test } from 'vitest'
 import { analyze, buildComposition, defaultOptions, toViewfinder } from '../app/utils/composition'
 
 // 서버에 들어 있는 실제 사진 프리셋 (사진에서 뽑은 관절)
-const items = JSON.parse(readFileSync(new URL('../../server/internal/presets/presets.json', import.meta.url), 'utf8')).items as {
-  id: string, aspect_ratio: string, outline: [number, number][], pose: { landmarks: [number, number, number][] }
-}[]
+interface Item {
+  id: string
+  aspect_ratio: string
+  outline: [number, number][]
+  pose: { landmarks: [number, number, number][] }
+}
+const items = JSON.parse(readFileSync(new URL('../../server/internal/presets/presets.json', import.meta.url), 'utf8')).items as Item[]
 const photo = (id: string) => {
   const it = items.find(i => i.id === id)!
   const [w, h] = it.aspect_ratio.split(':').map(Number)
