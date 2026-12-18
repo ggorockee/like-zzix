@@ -78,4 +78,7 @@ class RemoteConfigService {
 
   bool get releaseNoteEnabled =>
       _remoteConfig.getBool(RemoteConfigKeys.releaseNoteEnabled);
+
+  bool get cameraFilterEnabled =>
+      _remoteConfig.getBool(RemoteConfigKeys.cameraFilterEnabled);
 }

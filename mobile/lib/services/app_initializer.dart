@@ -20,6 +20,7 @@ class AppBootstrap {
     required this.currentVersion,
     this.releaseNoteSource = '',
     this.releaseNoteEnabled = true,
+    this.cameraFilterEnabled = true,
   });
 
   static const fallback = AppBootstrap(
@@ -35,6 +36,9 @@ class AppBootstrap {
   /// Remote Config `release_note`·`release_note_enabled`
   final String releaseNoteSource;
   final bool releaseNoteEnabled;
+
+  /// Remote Config `camera_filter_enabled` (색감 필터 끄기 스위치)
+  final bool cameraFilterEnabled;
 }
 
 /// 앱 시작 시 초기화: Firebase → Crashlytics → Remote Config(광고 플래그·업데이트 정책).
@@ -70,6 +74,7 @@ Future<AppBootstrap> initializeApp() async {
     currentVersion: currentVersion,
     releaseNoteSource: remoteConfig.releaseNoteSource,
     releaseNoteEnabled: remoteConfig.releaseNoteEnabled,
+    cameraFilterEnabled: remoteConfig.cameraFilterEnabled,
   );
   debugPrint(
     '[RemoteConfig] ${bootstrap.adFlags}, 버전 $currentVersion '

@@ -14,6 +14,7 @@ import '../models/angle_state.dart';
 import '../models/guide_motion.dart';
 import '../models/lens_choice.dart';
 import '../models/preset.dart';
+import '../providers/camera_effect_providers.dart';
 import '../providers/camera_providers.dart';
 import '../providers/preset_providers.dart';
 import '../services/capture_service.dart';
@@ -27,7 +28,6 @@ import '../providers/attitude_providers.dart';
 import '../providers/guide_motion_provider.dart';
 import '../providers/shooting_providers.dart';
 import '../providers/composition_providers.dart';
-import '../services/photo_cropper.dart';
 import '../services/vision_service.dart';
 import '../services/telemetry_service.dart';
 import '../widgets/about_sheet.dart';
@@ -41,6 +41,7 @@ import '../widgets/gallery_button.dart';
 import '../widgets/guide_card.dart';
 import '../widgets/coach_pill.dart';
 import '../widgets/composition_card.dart';
+import '../widgets/filter_selector.dart';
 import '../widgets/dynamic_frame.dart';
 import '../widgets/lock_button.dart';
 import '../widgets/opacity_slider.dart';
@@ -98,6 +99,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
 
   /// 프리셋 시트가 열려 있으면 자동·볼륨 촬영을 막는다.
   bool _sheetOpen = false;
+
+  /// 색감 필터 고르는 줄을 펼쳤는지
+  bool _filterOpen = false;
 
   late final _autoShutter = AutoShutter(
     onFire: () => unawaited(_capture(AppEvent.autoCaptured)),
@@ -186,6 +190,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       return;
     }
     final description = LensChoice.main(cameras, _lens) ?? cameras.first;
+    // 색감 필터: 끄기 스위치는 카메라를 열기 전에 정해야 미리보기 연결 방식에 반영된다 (Android)
+    await ref
+        .read(cameraEffectProvider)
+        .setEnabled(ref.read(cameraFilterAvailableProvider));
+    await ref.read(cameraFilterProvider.notifier).resend();
+    if (!mounted) return;
     final controller = CameraController(
       description,
       ResolutionPreset.high,
@@ -542,6 +552,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     if (trigger != null) _record(trigger);
     _autoShutter.markShot();
     final ratio = ref.read(viewfinderAspectProvider).ratio;
+    // 셔터를 누른 순간의 필터 (저장 중에 바꿔도 이 사진에는 영향 없음)
+    final filter = ref.read(cameraFilterProvider);
     setState(() {
       _capturing = true;
       _shooting = true;
@@ -562,16 +574,23 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         // 자르기·저장은 몇 초 걸릴 수 있으므로 찍자마자 인식을 다시 시작한다
         await _endShooting();
       }
+      // 뷰파인더 비율로 자르고, 고른 색감 필터를 미리보기와 같게 입힌다
+      final finished = await ref
+          .read(cameraEffectProvider)
+          .finishPhoto(photo.path, ratio, filter);
       final result = await ref
           .read(captureServiceProvider)
-          .saveToGallery(await PhotoCropper.crop(photo.path, ratio));
+          .saveToGallery(finished.path);
+      if (result == SaveResult.saved && finished.filtered) {
+        _record(AppEvent.filterPhotoSaved);
+      }
       if (result == SaveResult.saved) {
         unawaited(
           ref.read(saveAdProvider).onSaved(locked: ref.read(guideLockProvider)),
         );
       }
       if (result == SaveResult.saved && mounted) {
-        setState(() => _lastPhotoPath = photo.path);
+        setState(() => _lastPhotoPath = finished.path);
       }
       _record(
         result == SaveResult.saved
@@ -688,7 +707,22 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   if (locked)
                     const _LockedHint()
                   else ...[
-                    _SettingsBar(onLock: () => _setLocked(true)),
+                    _SettingsBar(
+                      onLock: () => _setLocked(true),
+                      filterOpen: _filterOpen,
+                      onFilterTap: () =>
+                          setState(() => _filterOpen = !_filterOpen),
+                    ),
+                    if (_filterOpen && ref.watch(cameraFilterAvailableProvider))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: FilterSelector(
+                          selected: ref.watch(cameraFilterProvider),
+                          onSelected: (f) => unawaited(
+                            ref.read(cameraFilterProvider.notifier).select(f),
+                          ),
+                        ),
+                      ),
                     if (preset != null) _GuidePanelLayer(preset: preset),
                   ],
                   const Spacer(),
@@ -837,9 +871,15 @@ class _LockedHint extends StatelessWidget {
 
 /// 설정 줄: 화면 비율 · 좌우 반전 · 자동 촬영 · 가이드 잠금
 class _SettingsBar extends ConsumerWidget {
-  const _SettingsBar({required this.onLock});
+  const _SettingsBar({
+    required this.onLock,
+    required this.filterOpen,
+    required this.onFilterTap,
+  });
 
   final VoidCallback onLock;
+  final bool filterOpen;
+  final VoidCallback onFilterTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -881,6 +921,16 @@ class _SettingsBar extends ConsumerWidget {
                     active: auto,
                     onTap: ref.read(autoShutterProvider.notifier).toggle,
                   ),
+                  if (ref.watch(cameraFilterAvailableProvider)) ...[
+                    const SizedBox(width: 8),
+                    _SettingChip(
+                      label: ref.watch(cameraFilterProvider).label,
+                      semantics: '색감 필터',
+                      icon: Icons.palette_outlined,
+                      active: filterOpen,
+                      onTap: onFilterTap,
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -100,6 +100,18 @@
           "description": "업데이트 후 '새로워진 점' 카드 표시 (1.1.0+)"
         }
       }
+    },
+    "camera": {
+      "description": "카메라 효과",
+      "parameters": {
+        "camera_filter_enabled": {
+          "defaultValue": {
+            "value": "true"
+          },
+          "valueType": "BOOLEAN",
+          "description": "색감 필터(원본·맑음·따뜻함·흑백) 끄기 스위치. false면 필터 선택이 사라지고 미리보기를 원래 방식으로 연결 (1.1.0 다음 버전부터)"
+        }
+      }
     }
   }
 }

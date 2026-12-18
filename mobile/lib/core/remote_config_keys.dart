@@ -30,6 +30,9 @@ abstract final class RemoteConfigKeys {
   /// 업데이트 후 "새로워진 점"을 띄울지
   static const releaseNoteEnabled = 'release_note_enabled';
 
+  /// 카메라 색감 필터 끄기 스위치. false 면 필터 선택이 사라지고 미리보기를 원래 방식으로 연결한다.
+  static const cameraFilterEnabled = 'camera_filter_enabled';
+
   static const defaultInterstitialAdInterval = 3;
 
   static const Map<String, Object> defaults = {
@@ -46,5 +49,6 @@ abstract final class RemoteConfigKeys {
     updateMessage: '',
     releaseNote: '',
     releaseNoteEnabled: true,
+    cameraFilterEnabled: true,
   };
 }
