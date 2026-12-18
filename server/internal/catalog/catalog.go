@@ -80,6 +80,19 @@ func (h *Holder) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	cats, err := h.store.ListCategories(ctx)
+	if err != nil {
+		return err
+	}
+	// 숨긴 탭은 앱에 보내지 않고, 그 탭의 프리셋도 빼거나(앱 내장 구도는 hidden 으로) 알린다
+	var tabs []presets.Tab
+	shown := map[string]bool{}
+	for _, c := range cats {
+		if c.Visible {
+			tabs = append(tabs, presets.Tab{ID: c.ID, Name: c.Name})
+			shown[c.ID] = true
+		}
+	}
 	var docs []json.RawMessage
 	var ids, hidden []string
 	drafts := 0
@@ -88,6 +101,13 @@ func (h *Holder) refresh(ctx context.Context) error {
 		if r.Status != store.StatusPublished {
 			drafts++
 			// 앱 내장 구도만 알린다 (그 밖의 초안 id는 공개하지 않음)
+			if templateIDs[r.ID] {
+				hidden = append(hidden, r.ID)
+			}
+			continue
+		}
+		if !shown[categoryOf(r.Doc)] {
+			drafts++
 			if templateIDs[r.ID] {
 				hidden = append(hidden, r.ID)
 			}
@@ -105,7 +125,7 @@ func (h *Holder) refresh(ctx context.Context) error {
 			version = r.UpdatedAt
 		}
 	}
-	c, err := presets.BuildWithHidden(version.UTC().Format(time.RFC3339), docs, hidden)
+	c, err := presets.BuildWithTabs(version.UTC().Format(time.RFC3339), docs, hidden, tabs)
 	if err != nil {
 		return err
 	}
@@ -142,4 +162,12 @@ func withField(doc json.RawMessage, key, value string) (json.RawMessage, error) 
 	v, _ := json.Marshal(value)
 	m[key] = v
 	return json.Marshal(m)
+}
+
+func categoryOf(doc json.RawMessage) string {
+	var d struct {
+		Category string `json:"category"`
+	}
+	_ = json.Unmarshal(doc, &d)
+	return d.Category
 }

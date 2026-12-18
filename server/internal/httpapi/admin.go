@@ -79,10 +79,17 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 
 	// 로그인 화면이 쓰는 공개 설정
 	g.Get("/config", func(c *fiber.Ctx) error {
+		cats := presets.CategoryIDs()
+		if list, err := opt.Store.ListCategories(c.UserContext()); err == nil {
+			cats = make([]string, len(list))
+			for i, cat := range list {
+				cats[i] = cat.ID
+			}
+		}
 		return c.JSON(fiber.Map{
 			"templates":        templates,
 			"google_client_id": opt.GoogleClientID,
-			"categories":       presets.CategoryIDs(),
+			"categories":       cats,
 			"dev_login":        opt.DevEmail != "",
 			"password_login":   opt.Password != nil,
 			"accounts":         opt.accounts != nil,
@@ -150,6 +157,7 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 	if opt.accounts != nil {
 		mountAdminUsers(g, auth, m, log, opt.accounts)
 	}
+	mountAdminCategories(g, auth, holder, m, log, opt.Store)
 
 	g.Get("/presets", auth, func(c *fiber.Ctx) error {
 		list, err := opt.Store.ListPresets(c.UserContext(), false)
@@ -170,7 +178,7 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 		return c.JSON(p)
 	})
 	g.Post("/presets", auth, func(c *fiber.Ctx) error {
-		req, p, err := parsePreset(c)
+		req, p, err := parsePreset(c, opt.Store)
 		if err != nil {
 			return err
 		}
@@ -184,7 +192,7 @@ func mountAdmin(app *fiber.App, holder *catalog.Holder, m *telemetry.Metrics, lo
 		return changed(c, holder, m, log, "create", p.ID, fiber.StatusCreated)
 	})
 	g.Put("/presets/:id", auth, func(c *fiber.Ctx) error {
-		req, p, err := parsePreset(c)
+		req, p, err := parsePreset(c, opt.Store)
 		if err != nil {
 			return err
 		}
@@ -291,7 +299,7 @@ func requireSession(opt *AdminOptions) fiber.Handler {
 
 func email(c *fiber.Ctx) string { s, _ := c.Locals("email").(string); return s }
 
-func parsePreset(c *fiber.Ctx) (presetRequest, presets.Preset, error) {
+func parsePreset(c *fiber.Ctx, st store.Store) (presetRequest, presets.Preset, error) {
 	var req presetRequest
 	if err := json.Unmarshal(c.Body(), &req); err != nil || len(req.Doc) == 0 {
 		return req, presets.Preset{}, fiber.NewError(fiber.StatusBadRequest, "body must be {\"doc\": {...}, \"sort_order\": n}")
@@ -304,7 +312,11 @@ func parsePreset(c *fiber.Ctx) (presetRequest, presets.Preset, error) {
 			req.Doc, _ = json.Marshal(m)
 		}
 	}
-	p, err := presets.Validate(req.Doc)
+	known, err := categoryIDs(c, st)
+	if err != nil {
+		return req, presets.Preset{}, fiber.NewError(fiber.StatusServiceUnavailable, "database unavailable")
+	}
+	p, err := presets.ValidateIn(req.Doc, known)
 	if err != nil {
 		return req, p, fiber.NewError(fiber.StatusUnprocessableEntity, "invalid preset: "+err.Error())
 	}
@@ -322,7 +334,7 @@ func storeErr(m *telemetry.Metrics, op string, err error) error {
 // changed records the change and reloads the public catalog right away.
 func changed(c *fiber.Ctx, holder *catalog.Holder, m *telemetry.Metrics, log *slog.Logger, action, id string, status int) error {
 	m.AdminChange(action)
-	log.Info("admin change", "action", action, "preset", id, "email", email(c))
+	log.Info("admin change", "action", action, "target", id, "email", email(c))
 	ctx, cancel := context.WithTimeout(c.UserContext(), 5*time.Second)
 	defer cancel()
 	if err := holder.Refresh(ctx); err != nil {
