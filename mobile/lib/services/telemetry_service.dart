@@ -31,7 +31,9 @@ enum AppEvent {
   whatsNewShown('whats_new_shown'),
   filterSelected('filter_selected'),
   filterPhotoSaved('filter_photo_saved'),
-  filterFailed('filter_failed');
+  filterFailed('filter_failed'),
+  beautySelected('beauty_selected'),
+  beautyPhotoSaved('beauty_photo_saved');
 
   const AppEvent(this.wireName);
 

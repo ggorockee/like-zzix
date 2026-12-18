@@ -33,8 +33,12 @@ public final class CameraAndroidCameraxPlugin implements FlutterPlugin, Activity
             binding.getApplicationContext(),
             binding.getTextureRegistry());
     proxyApiRegistrar.setUp();
-    // [LikeZZIX] 색감 필터 채널
-    LikeZzixEffect.attach(binding.getBinaryMessenger());
+    // [LikeZZIX] 뷰티·색감 필터 채널
+    LikeZzixEffect.attach(
+        binding.getBinaryMessenger(),
+        binding.getApplicationContext(),
+        binding.getFlutterAssets().getAssetFilePathByName(LikeZzixEffect.FACE_MODEL_ASSET),
+        binding.getFlutterAssets().getAssetFilePathByName(LikeZzixEffect.SKIN_MODEL_ASSET));
   }
 
   @Override

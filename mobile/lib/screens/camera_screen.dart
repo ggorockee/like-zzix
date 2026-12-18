@@ -22,6 +22,8 @@ import '../models/preview_transform.dart';
 import '../models/composition_fit.dart';
 import '../models/subject.dart';
 import '../models/zoom_range.dart';
+import '../models/camera_filter.dart';
+import '../models/beauty.dart';
 import '../providers/ad_providers.dart';
 import '../providers/api_providers.dart';
 import '../providers/attitude_providers.dart';
@@ -41,7 +43,7 @@ import '../widgets/gallery_button.dart';
 import '../widgets/guide_card.dart';
 import '../widgets/coach_pill.dart';
 import '../widgets/composition_card.dart';
-import '../widgets/filter_selector.dart';
+import '../widgets/beauty_slider.dart';
 import '../widgets/dynamic_frame.dart';
 import '../widgets/lock_button.dart';
 import '../widgets/opacity_slider.dart';
@@ -101,7 +103,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   bool _sheetOpen = false;
 
   /// 색감 필터 고르는 줄을 펼쳤는지
-  bool _filterOpen = false;
+  /// 설정 줄 아래에 뷰티 세기 선택을 펼쳤는지
+  bool _beautyOpen = false;
 
   late final _autoShutter = AutoShutter(
     onFire: () => unawaited(_capture(AppEvent.autoCaptured)),
@@ -194,7 +197,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     await ref
         .read(cameraEffectProvider)
         .setEnabled(ref.read(cameraFilterAvailableProvider));
-    await ref.read(cameraFilterProvider.notifier).resend();
+    await ref.read(beautyProvider.notifier).resend();
     if (!mounted) return;
     final controller = CameraController(
       description,
@@ -552,8 +555,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     if (trigger != null) _record(trigger);
     _autoShutter.markShot();
     final ratio = ref.read(viewfinderAspectProvider).ratio;
-    // 셔터를 누른 순간의 필터 (저장 중에 바꿔도 이 사진에는 영향 없음)
-    final filter = ref.read(cameraFilterProvider);
+    // 셔터를 누른 순간의 뷰티 (저장 중에 바꿔도 이 사진에는 영향 없음)
+    final beauty = ref.read(beautyProvider.notifier).effective;
     setState(() {
       _capturing = true;
       _shooting = true;
@@ -574,15 +577,20 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
         // 자르기·저장은 몇 초 걸릴 수 있으므로 찍자마자 인식을 다시 시작한다
         await _endShooting();
       }
-      // 뷰파인더 비율로 자르고, 고른 색감 필터를 미리보기와 같게 입힌다
+      // 뷰파인더 비율로 자르고, 뷰티를 미리보기와 같게 입힌다
       final finished = await ref
           .read(cameraEffectProvider)
-          .finishPhoto(photo.path, ratio, filter);
+          .finishPhoto(
+            photo.path,
+            ratio,
+            CameraFilter.original,
+            beauty: beauty,
+          );
       final result = await ref
           .read(captureServiceProvider)
           .saveToGallery(finished.path);
-      if (result == SaveResult.saved && finished.filtered) {
-        _record(AppEvent.filterPhotoSaved);
+      if (result == SaveResult.saved && finished.beautified) {
+        _record(AppEvent.beautyPhotoSaved);
       }
       if (result == SaveResult.saved) {
         unawaited(
@@ -709,17 +717,18 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   else ...[
                     _SettingsBar(
                       onLock: () => _setLocked(true),
-                      filterOpen: _filterOpen,
-                      onFilterTap: () =>
-                          setState(() => _filterOpen = !_filterOpen),
+                      beautyOpen: _beautyOpen,
+                      onBeautyTap: () =>
+                          setState(() => _beautyOpen = !_beautyOpen),
                     ),
-                    if (_filterOpen && ref.watch(cameraFilterAvailableProvider))
+                    if (_beautyOpen && ref.watch(beautyAvailableProvider))
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
-                        child: FilterSelector(
-                          selected: ref.watch(cameraFilterProvider),
-                          onSelected: (f) => unawaited(
-                            ref.read(cameraFilterProvider.notifier).select(f),
+                        child: BeautySlider(
+                          value: ref.watch(beautyProvider),
+                          onChanged: ref.read(beautyProvider.notifier).preview,
+                          onChangeEnd: (v) => unawaited(
+                            ref.read(beautyProvider.notifier).commit(v),
                           ),
                         ),
                       ),
@@ -778,7 +787,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
               ),
             ),
             Positioned(
-              top: padding.top + _topBarHeight + 4,
+              // 뷰티 선택을 펼쳤으면 그 아래에 띄워 가리지 않게 한다
+              top:
+                  padding.top +
+                  _topBarHeight +
+                  4 +
+                  (_beautyOpen ? _beautyPanelHeight : 0),
               left: 16,
               right: 16,
               child: Center(child: CaptureNoticeBar(notice: _notice)),
@@ -869,17 +883,20 @@ class _LockedHint extends StatelessWidget {
   );
 }
 
-/// 설정 줄: 화면 비율 · 좌우 반전 · 자동 촬영 · 가이드 잠금
+/// 펼친 뷰티 슬라이더 줄의 높이 (위 여백 6 + 슬라이더 44 + 간격)
+const double _beautyPanelHeight = 56;
+
+/// 설정 줄: 화면 비율 · 좌우 반전 · 자동 촬영 · 뷰티 · 가이드 잠금
 class _SettingsBar extends ConsumerWidget {
   const _SettingsBar({
     required this.onLock,
-    required this.filterOpen,
-    required this.onFilterTap,
+    required this.beautyOpen,
+    required this.onBeautyTap,
   });
 
   final VoidCallback onLock;
-  final bool filterOpen;
-  final VoidCallback onFilterTap;
+  final bool beautyOpen;
+  final VoidCallback onBeautyTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -921,14 +938,14 @@ class _SettingsBar extends ConsumerWidget {
                     active: auto,
                     onTap: ref.read(autoShutterProvider.notifier).toggle,
                   ),
-                  if (ref.watch(cameraFilterAvailableProvider)) ...[
+                  if (ref.watch(beautyAvailableProvider)) ...[
                     const SizedBox(width: 8),
                     _SettingChip(
-                      label: ref.watch(cameraFilterProvider).label,
-                      semantics: '색감 필터',
-                      icon: Icons.palette_outlined,
-                      active: filterOpen,
-                      onTap: onFilterTap,
+                      label: Beauty.chipLabel(ref.watch(beautyProvider)),
+                      semantics: '뷰티',
+                      icon: Icons.face_retouching_natural,
+                      active: beautyOpen,
+                      onTap: onBeautyTap,
                     ),
                   ],
                 ],

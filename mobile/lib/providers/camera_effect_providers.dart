@@ -4,13 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/camera_filter.dart';
+import '../models/beauty.dart';
 import '../services/camera_effect_service.dart';
 import '../services/telemetry_service.dart';
 import 'ad_providers.dart';
 import 'api_providers.dart';
 
-/// 색감 필터 네이티브 채널. 실패는 `filter_failed`로 기록한다.
+/// 뷰티·색감 필터 네이티브 채널. 실패는 `filter_failed`로 기록한다.
 final cameraEffectProvider = Provider<CameraEffectService>((ref) {
   final service = CameraEffectService(
     onFailure: (stage) {
@@ -22,71 +22,95 @@ final cameraEffectProvider = Provider<CameraEffectService>((ref) {
   return service;
 });
 
-/// Remote Config 끄기 스위치까지 반영한 필터 사용 여부.
+/// Remote Config 끄기 스위치까지 반영한 GL 미리보기(카메라 효과) 사용 여부.
 final cameraFilterAvailableProvider = Provider<bool>(
   (ref) =>
       ref.watch(cameraEffectProvider).supported &&
       (ref.watch(appInitProvider).value?.cameraFilterEnabled ?? true),
 );
 
-/// 지금 고른 색감 필터. 다음 실행에도 유지한다.
-final cameraFilterProvider =
-    NotifierProvider<CameraFilterNotifier, CameraFilter>(
-      CameraFilterNotifier.new,
-    );
+/// Remote Config 끄기 스위치까지 반영한 뷰티 사용 여부.
+/// 미리보기 렌더러를 쓰므로 렌더러 스위치(`camera_filter_enabled`)가 꺼지면 함께 꺼진다.
+final beautyAvailableProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(cameraFilterAvailableProvider) &&
+      (ref.watch(appInitProvider).value?.cameraBeautyEnabled ?? true),
+);
 
-class CameraFilterNotifier extends Notifier<CameraFilter> {
-  static const _key = 'camera_filter';
+/// 지금 고른 뷰티 세기 0~1. 처음에는 0.5, 다음 실행에도 유지한다.
+final beautyProvider = NotifierProvider<BeautyNotifier, double>(
+  BeautyNotifier.new,
+);
+
+class BeautyNotifier extends Notifier<double> {
+  static const _key = 'beauty_strength';
+
+  bool _chosen = false;
 
   @override
-  CameraFilter build() {
+  double build() {
     unawaited(_restore());
-    return CameraFilter.original;
+    return Beauty.initial;
   }
+
+  /// 끄기 스위치까지 반영해 사진·미리보기에 실제로 쓸 세기
+  double get effective => ref.read(beautyAvailableProvider) ? state : 0;
 
   Future<void> _restore() async {
     try {
-      final saved = CameraFilter.fromId(
-        (await SharedPreferences.getInstance()).getString(_key),
-      );
+      final saved = (await SharedPreferences.getInstance()).getDouble(_key);
       if (!ref.mounted) return;
-      // 고르기 전에 사용자가 이미 바꿨으면 그 값을 둔다
-      if (state == CameraFilter.original && saved != state) state = saved;
-      await _sync();
+      // 읽는 동안 사용자가 이미 움직였으면 그 값을 둔다
+      if (!_chosen && saved != null) state = Beauty.clamp(saved);
+      await resend();
     } on Object catch (e) {
-      debugPrint('[Effect] 저장된 필터 읽기 실패: $e');
+      debugPrint('[Effect] 저장된 뷰티 읽기 실패: $e');
     }
   }
 
-  Future<void> select(CameraFilter filter) async {
-    if (filter == state) return;
-    state = filter;
-    ref.read(telemetryProvider)?.record(AppEvent.filterSelected);
-    unawaited(
-      SharedPreferences.getInstance().then(
-        (s) => s.setString(_key, filter.id),
-        onError: (Object e) {
-          debugPrint('[Effect] 필터 저장 실패: $e');
-          return false;
-        },
-      ),
-    );
-    await _sync();
+  /// 슬라이더를 움직이는 중: 미리보기에만 바로 반영한다.
+  void preview(double value) {
+    _chosen = true;
+    final next = Beauty.clamp(value);
+    if (next == state) return;
+    state = next;
+    unawaited(resend());
   }
 
-  Future<void> _syncing = Future.value();
-
-  /// 네이티브에 지금 값을 보낸다. 빠르게 여러 번 바꿔도 마지막 값이 남도록 순서대로 보낸다.
-  Future<void> _sync() => _syncing = _syncing.then((_) async {
-    if (!ref.mounted) return;
+  /// 슬라이더에서 손을 뗐다: 저장하고 한 번 기록한다.
+  Future<void> commit(double value) async {
+    preview(value);
+    ref.read(telemetryProvider)?.record(AppEvent.beautySelected);
     try {
-      await ref.read(cameraEffectProvider).select(state);
+      await (await SharedPreferences.getInstance()).setDouble(_key, state);
     } on Object catch (e) {
-      // 실패해도 다음 전송은 이어지게 한다
-      debugPrint('[Effect] 필터 전송 실패: $e');
+      debugPrint('[Effect] 뷰티 저장 실패: $e');
     }
-  });
+  }
 
-  /// 카메라를 다시 열 때 등 네이티브 상태를 다시 맞춘다.
-  Future<void> resend() => _sync();
+  bool _sending = false;
+  bool _again = false;
+
+  /// 네이티브에 지금 값을 보낸다. 카메라를 다시 열 때도 부른다.
+  /// 보내는 중에 값이 또 바뀌면 끝난 뒤 마지막 값만 한 번 더 보낸다 (슬라이더가 빨리 움직여도 쌓이지 않게).
+  Future<void> resend() async {
+    if (_sending) {
+      _again = true;
+      return;
+    }
+    _sending = true;
+    try {
+      do {
+        _again = false;
+        if (!ref.mounted) return;
+        try {
+          await ref.read(cameraEffectProvider).setBeauty(effective);
+        } on Object catch (e) {
+          debugPrint('[Effect] 뷰티 전송 실패: $e');
+        }
+      } while (_again);
+    } finally {
+      _sending = false;
+    }
+  }
 }

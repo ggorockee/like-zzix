@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -82,6 +83,19 @@ void main() {
   test('이벤트 이름은 서버 허용 목록 형식(snake_case)', () {
     for (final e in AppEvent.values) {
       expect(e.wireName, matches(RegExp(r'^[a-z_]+$')));
+    }
+  });
+
+  test('앱이 보내는 이벤트는 모두 서버 허용 목록에 있다', () {
+    // 서버가 모르는 이벤트는 거부된다 (LikeZzixEventsRejected 알림). 같은 저장소의 서버 목록과 비교.
+    final file = File('../server/internal/telemetry/events.go');
+    final allowed = RegExp(r'^\s*"([a-z_]+)":\s*true', multiLine: true)
+        .allMatches(file.readAsStringSync())
+        .map((m) => m.group(1))
+        .toSet();
+    expect(allowed, isNotEmpty);
+    for (final e in AppEvent.values) {
+      expect(allowed, contains(e.wireName), reason: '서버 events.go 에 ${e.wireName} 추가');
     }
   });
 }

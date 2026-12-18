@@ -1637,7 +1637,7 @@ final class DefaultCamera: NSObject, Camera {
     }
 
     if let buffer = pixelBuffer {
-      // [LikeZZIX] 미리보기에만 색감 필터 (인식용 이미지 스트림은 원본 그대로)
+      // [LikeZZIX] 미리보기에만 뷰티 (인식용 이미지 스트림은 원본 그대로)
       return Unmanaged.passRetained(LikeZzixEffect.shared.process(buffer))
     } else {
       return nil

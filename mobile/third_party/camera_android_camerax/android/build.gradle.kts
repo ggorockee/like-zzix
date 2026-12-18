@@ -43,7 +43,10 @@ android {
 
     defaultConfig {
         // CameraX APIs require API 23 or later.
-        minSdk = 23
+        // [LikeZZIX] MediaPipe tasks-vision 이 24 이상을 요구한다 (앱 최소 버전도 24).
+        minSdk = 24
+        // [LikeZZIX] 릴리스 빌드(R8)에서 MediaPipe 가 지워지지 않게 한다
+        consumerProguardFiles("likezzix-proguard-rules.pro")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -95,6 +98,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:${cameraxVersion}")
     implementation("androidx.camera:camera-video:${cameraxVersion}")
     implementation("com.google.guava:guava:33.5.0-android")
+    // [LikeZZIX] 얼굴 선 보정용 얼굴 점(478개). 1.3.0 부터는 Android 9(API 28) 이상이라 24 를 지원하는 마지막 버전.
+    implementation("com.google.mediapipe:tasks-vision:1.2.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.23.0")
     testImplementation("org.mockito:mockito-inline:5.2.0")

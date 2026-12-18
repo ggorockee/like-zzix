@@ -5,18 +5,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/camera_filter.dart';
+import '../models/beauty.dart';
 import 'photo_cropper.dart';
 
-/// 저장할 사진 경로와 필터가 실제로 적용됐는지.
-typedef FinishedPhoto = ({String path, bool filtered});
+/// 저장할 사진 경로, 색감 필터가 적용됐는지, 뷰티 보정을 거쳤는지
+/// (얼굴을 못 찾은 사진도 보정을 거친 것으로 센다).
+typedef FinishedPhoto = ({String path, bool filtered, bool beautified});
 
-/// 카메라 색감 필터 (네이티브 채널 `likezzix/camera_effect`).
+/// 카메라 뷰티 보정·색감 필터 (네이티브 채널 `likezzix/camera_effect`).
 ///
 /// - Android: 수정 사본 camera_android_camerax 의 GL 렌더러 (`LikeZzix*.java`)
 /// - iOS: 수정 사본 camera_avfoundation 의 Core Image (`LikeZzixEffect.swift`)
 ///
 /// 미리보기는 네이티브가 그리므로 Flutter 위젯(구도 가이드 등)은 그대로다.
 /// 얼굴 인식 등 분석용 프레임에는 필터가 들어가지 않는다.
+/// 뷰티는 네이티브가 MediaPipe Face Landmarker 로 얼굴 점을 찾아 얼굴 안의 피부만 매끈·밝게 하고
+/// 눈을 조금 키우고 얼굴 선을 살짝 다듬는다. 화면에서는 색감 필터를 고르지 않는다 (2026-12-18 결정,
+/// 화면 전체 색 바꾸기는 기본 카메라에도 있는 기능이라 뷰티 하나에 집중).
 class CameraEffectService {
   CameraEffectService({
     MethodChannel? channel,
@@ -68,27 +73,44 @@ class CameraEffectService {
     return ok;
   }
 
-  /// 찍은 사진을 뷰파인더 비율([ratio])로 자르고, 필터가 있으면 미리보기와 같은 색감을 입힌다.
-  /// 필터 처리에 실패하면 필터 없이 자르기만 한다 (사진은 항상 저장되게).
+  /// 뷰티 세기 0~1. 0 이면 네이티브가 얼굴 인식도 멈춘다.
+  Future<bool> setBeauty(double beauty) async {
+    if (!supported) return false;
+    return _invoke('setBeauty', Beauty.clamp(beauty));
+  }
+
+  /// 찍은 사진을 뷰파인더 비율([ratio])로 자르고, 미리보기와 같은 뷰티·색감 필터를 입힌다.
+  /// 처리에 실패하면 효과 없이 자르기만 한다 (사진은 항상 저장되게).
   Future<FinishedPhoto> finishPhoto(
     String path,
     double ratio,
-    CameraFilter filter,
-  ) async {
-    if (enabled && !filter.isOriginal && _sent.contains(filter.id)) {
+    CameraFilter filter, {
+    double beauty = 0,
+  }) async {
+    final useFilter = !filter.isOriginal && _sent.contains(filter.id);
+    final beautify = !Beauty.isOff(beauty);
+    if (enabled && (useFilter || beautify)) {
       try {
         final out = await _channel.invokeMethod<String>('applyToPhoto', {
           'path': path,
           'ratio': ratio,
-          'id': filter.id,
+          'id': useFilter ? filter.id : CameraFilter.original.id,
+          // 네이티브가 지금 미리보기 세기를 쓴다
+          'beauty': beautify,
         });
-        if (out != null) return (path: out, filtered: true);
+        if (out != null) {
+          return (path: out, filtered: useFilter, beautified: beautify);
+        }
       } on PlatformException catch (e) {
-        debugPrint('[Effect] 사진 필터 실패, 원본 색으로 저장: ${e.code} ${e.message}');
+        debugPrint('[Effect] 사진 효과 실패, 효과 없이 저장: ${e.code} ${e.message}');
       }
       onFailure?.call('photo');
     }
-    return (path: await PhotoCropper.crop(path, ratio), filtered: false);
+    return (
+      path: await PhotoCropper.crop(path, ratio),
+      filtered: false,
+      beautified: false,
+    );
   }
 
   Future<bool> _invoke(String method, Object? args) async {

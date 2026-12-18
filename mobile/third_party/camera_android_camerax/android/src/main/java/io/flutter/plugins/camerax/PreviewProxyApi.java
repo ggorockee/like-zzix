@@ -184,7 +184,7 @@ class PreviewProxyApi extends PigeonApiPreview {
   }
 
   /**
-   * [LikeZZIX] 카메라 → GL 렌더러(색감 필터) → Flutter Surface. 렌더러를 만들지 못하면 효과 없이 바로 연결한다.
+   * [LikeZZIX] 카메라 → GL 렌더러(뷰티·색감 필터) → Flutter Surface. 렌더러를 만들지 못하면 효과 없이 바로 연결한다.
    */
   @NonNull
   Preview.SurfaceProvider createEffectSurfaceProvider(
@@ -219,6 +219,9 @@ class PreviewProxyApi extends PigeonApiPreview {
               request.invalidate();
             }
           });
+      // 얼굴 선 보정이 얼굴 인식용 이미지를 바로 세우는 데 쓴다 (세로 고정이라 보통 한 번만 온다)
+      request.setTransformationInfoListener(
+          Runnable::run, info -> renderer.setRotation(info.getRotationDegrees()));
       request.provideSurface(
           renderer.inputSurface(),
           Executors.newSingleThreadExecutor(),
