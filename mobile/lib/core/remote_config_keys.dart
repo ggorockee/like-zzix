@@ -30,8 +30,13 @@ abstract final class RemoteConfigKeys {
   /// 업데이트 후 "새로워진 점"을 띄울지
   static const releaseNoteEnabled = 'release_note_enabled';
 
-  /// 카메라 색감 필터 끄기 스위치. false 면 필터 선택이 사라지고 미리보기를 원래 방식으로 연결한다.
+  /// 카메라 효과(GL 미리보기) 끄기 스위치. false 면 뷰티 선택이 사라지고 미리보기를 원래 방식으로
+  /// 연결한다. (이름은 1단계 색감 필터 때 정한 것, 바꾸지 않는다)
   static const cameraFilterEnabled = 'camera_filter_enabled';
+
+  /// 뷰티 보정 끄기 스위치. false 면 뷰티 선택이 사라지고 얼굴 인식을 하지 않는다.
+  /// `camera_filter_enabled` 가 false 여도 함께 꺼진다 (같은 미리보기 렌더러를 씀).
+  static const cameraBeautyEnabled = 'camera_beauty_enabled';
 
   static const defaultInterstitialAdInterval = 3;
 
@@ -50,5 +55,6 @@ abstract final class RemoteConfigKeys {
     releaseNote: '',
     releaseNoteEnabled: true,
     cameraFilterEnabled: true,
+    cameraBeautyEnabled: true,
   };
 }

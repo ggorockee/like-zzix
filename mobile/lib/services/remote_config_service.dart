@@ -81,4 +81,7 @@ class RemoteConfigService {
 
   bool get cameraFilterEnabled =>
       _remoteConfig.getBool(RemoteConfigKeys.cameraFilterEnabled);
+
+  bool get cameraBeautyEnabled =>
+      _remoteConfig.getBool(RemoteConfigKeys.cameraBeautyEnabled);
 }

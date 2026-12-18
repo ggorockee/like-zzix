@@ -21,6 +21,7 @@ class AppBootstrap {
     this.releaseNoteSource = '',
     this.releaseNoteEnabled = true,
     this.cameraFilterEnabled = true,
+    this.cameraBeautyEnabled = true,
   });
 
   static const fallback = AppBootstrap(
@@ -39,6 +40,9 @@ class AppBootstrap {
 
   /// Remote Config `camera_filter_enabled` (색감 필터 끄기 스위치)
   final bool cameraFilterEnabled;
+
+  /// Remote Config `camera_beauty_enabled` (뷰티 보정 끄기 스위치)
+  final bool cameraBeautyEnabled;
 }
 
 /// 앱 시작 시 초기화: Firebase → Crashlytics → Remote Config(광고 플래그·업데이트 정책).
@@ -75,6 +79,7 @@ Future<AppBootstrap> initializeApp() async {
     releaseNoteSource: remoteConfig.releaseNoteSource,
     releaseNoteEnabled: remoteConfig.releaseNoteEnabled,
     cameraFilterEnabled: remoteConfig.cameraFilterEnabled,
+    cameraBeautyEnabled: remoteConfig.cameraBeautyEnabled,
   );
   debugPrint(
     '[RemoteConfig] ${bootstrap.adFlags}, 버전 $currentVersion '

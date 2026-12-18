@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:likezzix/models/camera_filter.dart';
+import 'package:likezzix/models/beauty.dart';
 import 'package:likezzix/services/camera_effect_service.dart';
 
 /// LUT 배치: 칸 번호 = 파랑, 칸 안의 가로 = 빨강, 세로 = 초록 (64단계, 8×8 칸)
@@ -122,7 +123,7 @@ void main() {
         0.75,
         CameraFilter.clear,
       );
-      expect(done, (path: '/x/a_fx.jpg', filtered: true));
+      expect(done, (path: '/x/a_fx.jpg', filtered: true, beautified: false));
       final args = calls.last.arguments as Map;
       expect((args['ratio'], args['id']), (0.75, 'clear'));
     });
@@ -137,7 +138,48 @@ void main() {
       File(path)
           .writeAsBytesSync(img.encodeJpg(img.Image(width: 30, height: 40)));
       final done = await service.finishPhoto(path, 0.75, CameraFilter.clear);
-      expect(done, (path: path, filtered: false));
+      expect(done, (path: path, filtered: false, beautified: false));
+      expect(calls.where((c) => c.method == 'applyToPhoto'), isEmpty);
+    });
+
+    test('뷰티는 세기 하나를 보낸다 (0~1 로 자름)', () async {
+      final service = CameraEffectService(supported: true);
+      expect(await service.setBeauty(0.4), isTrue);
+      expect(calls.last.method, 'setBeauty');
+      expect(calls.last.arguments, 0.4);
+      await service.setBeauty(1.7);
+      expect(calls.last.arguments, 1.0);
+    });
+
+    test('뷰티 표시: 처음 50, 0 은 끔', () {
+      expect(Beauty.initial, 0.5);
+      expect(Beauty.chipLabel(0.5), '뷰티 50');
+      expect(Beauty.chipLabel(0.004), '뷰티 끔');
+      expect(Beauty.isOff(0), isTrue);
+    });
+
+    test('필터가 원본이어도 뷰티가 켜져 있으면 네이티브로 처리한다', () async {
+      final service = CameraEffectService(supported: true);
+      reply = (call) => call.method == 'applyToPhoto' ? '/x/c_fx.jpg' : null;
+      final done = await service.finishPhoto(
+        '/x/c.jpg',
+        0.75,
+        CameraFilter.original,
+        beauty: 0.5,
+      );
+      expect(done, (path: '/x/c_fx.jpg', filtered: false, beautified: true));
+      final args = calls.last.arguments as Map;
+      expect((args['id'], args['beauty']), ('original', true));
+    });
+
+    test('필터도 뷰티도 없으면 네이티브를 부르지 않는다', () async {
+      final service = CameraEffectService(supported: true);
+      final dir = Directory.systemTemp.createTempSync('fx');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/d.jpg';
+      File(path)
+          .writeAsBytesSync(img.encodeJpg(img.Image(width: 30, height: 40)));
+      await service.finishPhoto(path, 0.75, CameraFilter.original);
       expect(calls.where((c) => c.method == 'applyToPhoto'), isEmpty);
     });
 

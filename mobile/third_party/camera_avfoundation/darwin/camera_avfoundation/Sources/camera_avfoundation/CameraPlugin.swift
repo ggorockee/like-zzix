@@ -44,8 +44,12 @@ public final class CameraPlugin: NSObject, FlutterPlugin {
     )
 
     CameraApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
-    // [LikeZZIX] 색감 필터 채널
-    LikeZzixEffect.shared.attach(messenger: registrar.messenger())
+    // [LikeZZIX] 색감 필터·얼굴 선 채널
+    LikeZzixEffect.shared.attach(
+      messenger: registrar.messenger(),
+      faceModelPath: Bundle.main.path(
+        forResource: registrar.lookupKey(forAsset: "assets/models/face_landmarker.task"),
+        ofType: nil))
   }
 
   init(

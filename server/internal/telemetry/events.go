@@ -28,7 +28,10 @@ var AllowedEvents = map[string]bool{
 	"whats_new_shown":          true, // 업데이트 후 "새로워진 점" 카드 (1.1.0+)
 	"filter_selected":          true, // 카메라 색감 필터 바꿈 (1.1.0 다음 버전부터)
 	"filter_photo_saved":       true, // 색감 필터를 입혀 저장 성공 (1.1.0 다음 버전부터)
-	"filter_failed":            true, // 색감 필터 처리 실패: 미리보기 준비·그리기, 사진 (사진은 필터 없이 저장됨, 1.1.0 다음 버전부터)
+	"filter_failed":            true, // 카메라 효과(색감 필터·얼굴 선) 처리 실패: 미리보기 준비·그리기·얼굴 인식, 사진 (사진은 효과 없이 저장됨, 1.1.0 다음 버전부터)
+	"face_slim_selected":       true, // 얼굴 선(턱선) 보정 세기 바꿈 (1.1.0 다음 버전부터)
+	"face_slim_photo_saved":    true, // 얼굴 선 보정을 켜고 저장 성공 (1.1.0 다음 버전부터)
+	"face_slim_rubbed":         true, // 턱선을 문질러 직접 깎음, 앱 실행마다 한 번 (1.1.0 다음 버전부터)
 }
 
 // PresetEvents may carry a "preset" field and are also counted per preset.
