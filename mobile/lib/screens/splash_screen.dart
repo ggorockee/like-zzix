@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../core/app_theme.dart';
 import '../providers/ad_providers.dart';
 import '../providers/api_providers.dart';
+import '../providers/app_version_provider.dart';
 import '../providers/preset_providers.dart';
 import '../services/app_initializer.dart';
 import '../services/release_note_service.dart';
@@ -99,6 +100,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final version = ref.watch(appVersionProvider).value;
     return Scaffold(
       backgroundColor: AppTheme.coral,
       body: Stack(
@@ -138,6 +140,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               ),
             ),
           ),
+          if (version != null)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Text(
+                    '버전 $version',
+                    style: const TextStyle(color: AppTheme.ink, fontSize: 13),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

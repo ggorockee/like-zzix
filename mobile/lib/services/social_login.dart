@@ -9,6 +9,21 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../core/env.dart';
 import '../models/account.dart';
 
+/// 서버에 가기 전에 휴대폰의 로그인 SDK에서 실패함 (앱 서명 지문 미등록 등).
+class SocialLoginFailure implements Exception {
+  const SocialLoginFailure(this.method, this.cause);
+
+  final LoginMethod method;
+  final Object cause;
+
+  /// 화면에 그대로 보여 줄 안내.
+  String get message =>
+      '${method.label} 로그인에 실패했어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.';
+
+  @override
+  String toString() => 'SocialLoginFailure(${method.id}): $cause';
+}
+
 /// 소셜 로그인 SDK에서 서버로 보낼 토큰을 받는다. 사용자가 취소하면 null.
 class SocialToken {
   const SocialToken(this.token, {this.name});
@@ -31,12 +46,26 @@ abstract final class SocialLogin {
     if (Env.kakaoNativeAppKey.isNotEmpty) LoginMethod.kakao,
   };
 
-  static Future<SocialToken?> signIn(LoginMethod method) => switch (method) {
-    LoginMethod.google => _google(),
-    LoginMethod.apple => _apple(),
-    LoginMethod.kakao => _kakao(),
-    LoginMethod.email => throw ArgumentError('email is not social'),
-  };
+  /// 취소하면 null, 실패하면 [SocialLoginFailure].
+  static Future<SocialToken?> signIn(LoginMethod method) async {
+    try {
+      return await switch (method) {
+        LoginMethod.google => _google(),
+        LoginMethod.apple => _apple(),
+        LoginMethod.kakao => _kakao(),
+        LoginMethod.email => throw ArgumentError('email is not social'),
+      };
+    } on Object catch (e) {
+      throw SocialLoginFailure(method, e);
+    }
+  }
+
+  /// Android는 앱 서명 지문이 Google에 등록돼 있지 않아도 '취소'로 알려 준다
+  /// ("[16] Account reauth failed."). 2026-12-19에 이 때문에 안내도 기록도 없이 실패했다.
+  @visibleForTesting
+  static bool isUserCancel(GoogleSignInException e) =>
+      e.code == GoogleSignInExceptionCode.canceled &&
+      !(e.description ?? '').toLowerCase().contains('reauth failed');
 
   /// 로그아웃·탈퇴 때 SDK 쪽 로그인도 끊어 다음에 계정을 다시 고를 수 있게 한다.
   static Future<void> signOutAll() async {
@@ -64,9 +93,10 @@ abstract final class SocialLogin {
     try {
       final account = await g.authenticate();
       final idToken = account.authentication.idToken;
-      return idToken == null ? null : SocialToken(idToken);
+      if (idToken == null) throw StateError('Google ID 토큰이 없음');
+      return SocialToken(idToken);
     } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      if (isUserCancel(e)) return null;
       rethrow;
     }
   }
@@ -80,7 +110,7 @@ abstract final class SocialLogin {
         ],
       );
       final token = c.identityToken;
-      if (token == null) return null;
+      if (token == null) throw StateError('Apple ID 토큰이 없음');
       final name = [c.familyName, c.givenName].whereType<String>().join();
       return SocialToken(token, name: name.isEmpty ? null : name);
     } on SignInWithAppleAuthorizationException catch (e) {

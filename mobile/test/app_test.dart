@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likezzix/app.dart';
 import 'package:likezzix/services/app_initializer.dart';
 import 'package:likezzix/providers/ad_providers.dart';
+import 'package:likezzix/providers/app_version_provider.dart';
 import 'package:likezzix/providers/camera_providers.dart';
 import 'package:likezzix/screens/camera_screen.dart';
 import 'package:likezzix/screens/splash_screen.dart';
@@ -12,6 +13,7 @@ void main() {
   Widget app({Future<AppBootstrap> Function()? init}) => ProviderScope(
     overrides: [
       availableCamerasProvider.overrideWith((ref) async => []),
+      appVersionProvider.overrideWith((ref) async => '9.8.7'),
       appInitProvider.overrideWith(
         (ref) => (init ?? () async => AppBootstrap.fallback)(),
       ),
@@ -26,6 +28,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1000));
     expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.text('버전 9.8.7'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();

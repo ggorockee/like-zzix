@@ -33,7 +33,11 @@ enum AppEvent {
   filterPhotoSaved('filter_photo_saved'),
   filterFailed('filter_failed'),
   beautySelected('beauty_selected'),
-  beautyPhotoSaved('beauty_photo_saved');
+  beautyPhotoSaved('beauty_photo_saved'),
+  loginFailedGoogle('login_failed_google'),
+  loginFailedApple('login_failed_apple'),
+  loginFailedKakao('login_failed_kakao'),
+  loginCancelled('login_cancelled');
 
   const AppEvent(this.wireName);
 

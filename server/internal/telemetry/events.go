@@ -31,6 +31,10 @@ var AllowedEvents = map[string]bool{
 	"filter_failed":            true, // 카메라 효과(색감 필터·뷰티) 처리 실패: 미리보기 준비·그리기·얼굴 인식·피부 영역, 사진 (사진은 효과 없이 저장됨, 1.2.0 부터)
 	"beauty_selected":          true, // 뷰티(피부 보정) 세기 바꿈 (1.2.1 부터)
 	"beauty_photo_saved":       true, // 뷰티를 켜고 저장 성공 (1.2.1 부터)
+	"login_failed_google":      true, // 서버에 오기 전에 휴대폰에서 실패한 Google 로그인: 앱 서명 지문 미등록 등 (1.2.2 부터)
+	"login_failed_apple":       true, // 위와 같음, Apple
+	"login_failed_kakao":       true, // 위와 같음, 카카오 (키 해시 미등록 등)
+	"login_cancelled":          true, // 로그인 창을 닫음. 원인 모를 실패가 취소로 올 수도 있어 함께 셈 (1.2.2 부터)
 }
 
 // PresetEvents may carry a "preset" field and are also counted per preset.
