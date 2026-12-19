@@ -33,6 +33,7 @@ import '../providers/composition_providers.dart';
 import '../services/vision_service.dart';
 import '../services/telemetry_service.dart';
 import '../widgets/about_sheet.dart';
+import '../widgets/account_avatar.dart';
 import '../widgets/my_sheet.dart';
 import '../providers/account_providers.dart';
 import '../widgets/angle_indicator.dart';
@@ -634,6 +635,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     await _syncPoseStream();
   }
 
+  /// MY를 열고, 새로 로그인했으면 인사말을 잠깐 보여 준다.
+  Future<void> _openMy() async {
+    final greeting = await showMySheet(context);
+    if (greeting != null) _notify(CaptureNotice(greeting));
+  }
+
   void _notify(CaptureNotice notice) {
     if (mounted) _notice.value = notice;
   }
@@ -769,6 +776,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                     onUnlock: () => _setLocked(false),
                     lastPhotoPath: _lastPhotoPath,
                     onGalleryTap: _openGallery,
+                    onMyTap: _openMy,
                     preset: preset,
                     capturing: _capturing,
                     counting: _autoShutter.counting,
@@ -1314,6 +1322,7 @@ class _BottomControls extends ConsumerWidget {
     required this.onUnlock,
     required this.lastPhotoPath,
     required this.onGalleryTap,
+    required this.onMyTap,
     required this.preset,
     required this.capturing,
     required this.counting,
@@ -1327,6 +1336,7 @@ class _BottomControls extends ConsumerWidget {
   final VoidCallback onUnlock;
   final String? lastPhotoPath;
   final VoidCallback onGalleryTap;
+  final VoidCallback onMyTap;
   final Preset? preset;
   final bool capturing;
   final ValueListenable<bool> counting;
@@ -1387,12 +1397,9 @@ class _BottomControls extends ConsumerWidget {
                           onPressed: onSwitchLens,
                         ),
                         // 내 정보: 하단 맨 오른쪽
-                        _RoundIconButton(
-                          icon: ref.watch(accountProvider).signedIn
-                              ? Icons.account_circle
-                              : Icons.account_circle_outlined,
-                          tooltip: 'MY',
-                          onPressed: () => showMySheet(context),
+                        MyButton(
+                          me: ref.watch(accountProvider).me,
+                          onPressed: onMyTap,
                         ),
                       ],
                     ),
