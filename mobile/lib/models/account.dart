@@ -62,6 +62,11 @@ class Me {
 
   bool get isStaff => role == 'staff';
 
+  /// 화면에 스태프로 보일 회원. 관리자 이메일 회원은 등급이 member여도 스태프로 본다.
+  bool get isStaffMember => isStaff || adFreeReason == 'admin';
+
+  String get roleLabel => isStaffMember ? '스태프' : '일반 회원';
+
   /// 로그인 방법 (소셜 연결 + 비밀번호가 있으면 이메일).
   List<LoginMethod> get methods => [
     ...providers,
@@ -110,6 +115,14 @@ class LoginResult {
   final Me me;
   final bool created;
   final bool linked;
+
+  /// 로그인 직후 카메라 화면에 잠깐 띄우는 인사말.
+  String get greeting {
+    final hello = '${me.title}님, 반가워요!';
+    if (created) return '가입했어요. $hello';
+    if (linked) return '기존 계정에 연결했어요. $hello';
+    return hello;
+  }
 }
 
 /// 서버가 돌려준 오류. [message]는 그대로 화면에 보여 줄 한국어.

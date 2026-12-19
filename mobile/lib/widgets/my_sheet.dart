@@ -5,14 +5,18 @@ import '../core/app_theme.dart';
 import '../models/account.dart';
 import '../providers/account_providers.dart';
 import '../services/social_login.dart';
+import 'account_avatar.dart';
 
-/// MY(내 정보): 로그인·가입, 내 정보, 광고 없음 상태, 로그아웃·탈퇴.
-Future<void> showMySheet(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
-  backgroundColor: AppTheme.ink,
-  isScrollControlled: true,
-  builder: (context) => const MySheet(),
-);
+/// MY(내 정보): 로그인·가입, 내 정보(일반 회원·스태프), 로그아웃·탈퇴.
+///
+/// 새로 로그인하면 창을 닫고 카메라 화면에 띄울 인사말을 돌려준다. 그 밖에는 null.
+Future<String?> showMySheet(BuildContext context) =>
+    showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTheme.ink,
+      isScrollControlled: true,
+      builder: (context) => const MySheet(),
+    );
 
 /// 서버에서 켜졌고 이 빌드에서도 쓸 수 있는 로그인 방법.
 final loginMethodsProvider = FutureProvider<Set<LoginMethod>>((ref) async {
@@ -87,17 +91,18 @@ class _MySheetState extends ConsumerState<MySheet> {
     }
   }
 
-  void _loggedIn(LoginResult? r) {
+  /// [wasSignedIn]이면 이미 로그인한 회원이 비밀번호를 추가한 것이라 창을 그대로 둔다.
+  void _loggedIn(LoginResult? r, {bool wasSignedIn = false}) {
     if (r == null || !mounted) return;
+    if (!wasSignedIn) {
+      Navigator.of(context).pop(r.greeting);
+      return;
+    }
     setState(() {
       _step = _Step.menu;
       _password.clear();
       _code.clear();
-      _notice = r.created
-          ? '가입했어요. 반가워요!'
-          : r.linked
-          ? '같은 이메일의 기존 계정에 연결했어요.'
-          : null;
+      _notice = '이제 이메일로도 로그인할 수 있어요.';
     });
   }
 
@@ -344,8 +349,9 @@ class _MySheetState extends ConsumerState<MySheet> {
         FilledButton(
           onPressed: _busy
               ? null
-              : () => _run(
-                  () async => _loggedIn(
+              : () => _run(() async {
+                  final wasSignedIn = ref.read(accountProvider).signedIn;
+                  _loggedIn(
                     await ref
                         .read(accountProvider.notifier)
                         .completeEmail(
@@ -356,8 +362,9 @@ class _MySheetState extends ConsumerState<MySheet> {
                               ? null
                               : _name.text.trim(),
                         ),
-                  ),
-                ),
+                    wasSignedIn: wasSignedIn,
+                  );
+                }),
           child: Text(action),
         ),
       ],
@@ -371,14 +378,7 @@ class _MySheetState extends ConsumerState<MySheet> {
     children: [
       Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: AppTheme.coral,
-            child: Text(
-              me.title.characters.first.toUpperCase(),
-              style: const TextStyle(fontSize: 22, color: AppTheme.white),
-            ),
-          ),
+          AccountAvatar(me: me, size: 52),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -393,6 +393,8 @@ class _MySheetState extends ConsumerState<MySheet> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    RoleBadge(me: me),
                   ],
                 ),
                 Text(

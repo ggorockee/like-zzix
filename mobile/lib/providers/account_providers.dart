@@ -80,8 +80,11 @@ class AccountController extends Notifier<AccountState> {
       if (e.unauthorized) {
         _token = null;
         await _store.clear();
+        state = AccountState.signedOut;
+        return;
       }
-      state = AccountState.signedOut;
+      // 잠깐 끊긴 것이면 로그인 표시를 유지한다
+      state = AccountState(me: state.me);
     }
   }
 
