@@ -78,10 +78,14 @@ class _MySheetState extends ConsumerState<MySheet> {
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
     try {
       await action();
     } on AccountException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on SocialLoginFailure catch (e) {
+      debugPrint('[MY] 실패: $e');
       if (mounted) setState(() => _error = e.message);
     } on Object catch (e) {
       debugPrint('[MY] 실패: $e');
@@ -106,10 +110,13 @@ class _MySheetState extends ConsumerState<MySheet> {
     });
   }
 
-  Future<void> _social(LoginMethod m) => _run(
-    () async =>
-        _loggedIn(await ref.read(accountProvider.notifier).socialLogin(m)),
-  );
+  Future<void> _social(LoginMethod m) => _run(() async {
+    final r = await ref.read(accountProvider.notifier).socialLogin(m);
+    if (r == null && mounted) {
+      setState(() => _notice = '로그인을 마치지 않았어요. 계속 안 되면 다른 방법으로 로그인해 보세요.');
+    }
+    _loggedIn(r);
+  });
 
   @override
   Widget build(BuildContext context) {

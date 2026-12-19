@@ -8,7 +8,9 @@ import '../models/account.dart';
 import '../services/account_api.dart';
 import '../services/account_store.dart';
 import '../services/social_login.dart';
+import '../services/telemetry_service.dart';
 import 'ad_providers.dart';
+import 'api_providers.dart';
 
 /// 회원 API. 서버 주소가 없는 빌드(테스트 등)에서는 null.
 final accountApiProvider = Provider<AccountApi?>((ref) {
@@ -20,6 +22,12 @@ final accountApiProvider = Provider<AccountApi?>((ref) {
   ref.onDispose(api.close);
   return api;
 });
+
+/// 소셜 로그인 SDK 호출 (테스트에서 바꿔 끼움).
+final socialSignInProvider =
+    Provider<Future<SocialToken?> Function(LoginMethod)>(
+      (ref) => SocialLogin.signIn,
+    );
 
 final accountStoreProvider = Provider<AccountStore>((ref) => AccountStore());
 
@@ -101,11 +109,27 @@ class AccountController extends Notifier<AccountState> {
   AccountApi _require() =>
       _api ?? (throw const AccountException('no_api', '이 빌드에서는 로그인할 수 없어요.'));
 
-  /// 소셜 로그인. 사용자가 취소하면 null.
+  /// 소셜 로그인. 사용자가 취소하면 null, 휴대폰에서 실패하면 [SocialLoginFailure].
+  /// 서버까지 못 간 실패·취소는 서버가 알 수 없으므로 이벤트로 남긴다.
   Future<LoginResult?> socialLogin(LoginMethod method) async {
     final api = _require();
-    final t = await SocialLogin.signIn(method);
-    if (t == null) return null;
+    final SocialToken? t;
+    try {
+      t = await ref.read(socialSignInProvider)(method);
+    } on SocialLoginFailure {
+      final event = switch (method) {
+        LoginMethod.google => AppEvent.loginFailedGoogle,
+        LoginMethod.apple => AppEvent.loginFailedApple,
+        LoginMethod.kakao => AppEvent.loginFailedKakao,
+        LoginMethod.email => null,
+      };
+      if (event != null) ref.read(telemetryProvider)?.record(event);
+      rethrow;
+    }
+    if (t == null) {
+      ref.read(telemetryProvider)?.record(AppEvent.loginCancelled);
+      return null;
+    }
     return _apply(await api.social(method, t.token, name: t.name));
   }
 

@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:likezzix/core/app_theme.dart';
 import 'package:likezzix/models/account.dart';
 import 'package:likezzix/providers/account_providers.dart';
+import 'package:likezzix/providers/api_providers.dart';
 import 'package:likezzix/services/account_api.dart';
 import 'package:likezzix/services/account_store.dart';
+import 'package:likezzix/services/api_client.dart';
+import 'package:likezzix/services/social_login.dart';
+import 'package:likezzix/services/telemetry_service.dart';
 import 'package:likezzix/widgets/account_avatar.dart';
 import 'package:likezzix/widgets/my_sheet.dart';
 
@@ -152,4 +157,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(MyButton.dotKey), findsNothing);
   });
+
+  test('앱 서명 미등록은 취소가 아니라 실패로 본다', () {
+    GoogleSignInException e(String? d) => GoogleSignInException(
+      code: GoogleSignInExceptionCode.canceled,
+      description: d,
+    );
+    expect(SocialLogin.isUserCancel(e('[16] Account reauth failed.')), isFalse);
+    expect(
+      SocialLogin.isUserCancel(e('activity is cancelled by the user.')),
+      isTrue,
+    );
+    expect(SocialLogin.isUserCancel(e(null)), isTrue);
+  });
+
+  for (final (fails, text, event) in [
+    (true, 'Google 로그인에 실패했어요', 'login_failed_google'),
+    (false, '로그인을 마치지 않았어요', 'login_cancelled'),
+  ]) {
+    testWidgets('로그인하지 못하면 안내하고 기록한다: $event', (tester) async {
+      final telemetry = TelemetryService(
+        ApiClient(baseUrl: 'https://x', appVersion: '1.0.0'),
+        flushInterval: const Duration(hours: 1),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            accountApiProvider.overrideWithValue(_FakeApi(_me())),
+            accountStoreProvider.overrideWithValue(_FakeStore(null)),
+            telemetryProvider.overrideWithValue(telemetry),
+            loginMethodsProvider.overrideWith(
+              (ref) async => {LoginMethod.google},
+            ),
+            socialSignInProvider.overrideWithValue(
+              (m) async => fails ? throw SocialLoginFailure(m, 'x') : null,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const Scaffold(body: MySheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Google로 계속하기'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(text), findsOneWidget);
+      expect(telemetry.pending, {(event, null): 1});
+      telemetry.dispose();
+    });
+  }
 }
